@@ -338,6 +338,58 @@ def record_costs(home, observations, today):
     path.write_text(json.dumps({"version": COST_CACHE_VERSION, "servers": servers}, indent=2) + "\n")
 
 
+def format_token_count(tokens):
+    if tokens < 500:
+        return "<1K"
+    return f"{int(tokens / 1000 + 0.5)}K"
+
+
+def _normalize_server_name(name):
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def _measurement(today, in_context, cached):
+    shows_only_auth_stubs = in_context is not None and in_context["needs_auth"]
+    if in_context is not None and not shows_only_auth_stubs:
+        return {"tokens": in_context["tokens"], "tokens_source": "context", "measured": today, "needs_auth": False}
+    needs_auth = shows_only_auth_stubs or (cached is not None and cached["needs_auth"])
+    if cached is not None and cached["tokens"] is not None:
+        return {"tokens": cached["tokens"], "tokens_source": "cache", "measured": cached["measured"], "needs_auth": needs_auth}
+    return {"tokens": None, "tokens_source": None, "measured": None, "needs_auth": needs_auth}
+
+
+def _display_cost(measurement):
+    if measurement["tokens"] is None:
+        return "needs auth" if measurement["needs_auth"] else "?K"
+    text = format_token_count(measurement["tokens"])
+    if measurement["tokens_source"] == "cache":
+        text += f", measured {measurement['measured']}"
+    if measurement["needs_auth"]:
+        text += ", needs auth"
+    return text
+
+
+def measure_inventory(inventory, home, today, context_text=None):
+    cached, warnings = load_cost_cache(home)
+    in_context = {}
+    if context_text is not None:
+        try:
+            in_context = parse_context(context_text)
+        except ContextFormatError as error:
+            warnings.append(f"could not read /context output: {error}")
+    servers = []
+    observations = {}
+    for server in inventory["servers"]:
+        observed = in_context.get(_normalize_server_name(server["name"]))
+        if observed is not None:
+            observations[server["name"]] = observed
+        measurement = _measurement(today, observed, cached.get(server["name"]))
+        servers.append({**server, **measurement, "display": _display_cost(measurement)})
+    if observations:
+        record_costs(home, observations, today)
+    return {**inventory, "servers": servers, "warnings": inventory["warnings"] + warnings}
+
+
 def project_context_output(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:
