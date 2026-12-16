@@ -46,6 +46,13 @@ def test_project_entry_is_matched_ignoring_path_case(fixture_home):
     assert [s["name"] for s in servers_of(result, "configured")] == ["playwright"]
 
 
+def test_servers_of_other_projects_are_not_reported(fixture_home):
+    result = discover(home=fixture_home, project=Path("/Users/example/Projects/unlisted"))
+
+    assert servers_of(result, "configured") == []
+    assert all(not s["disabled_for_project"] for s in result["servers"])
+
+
 def test_user_scope_server_comes_from_top_level_mcp_servers(tmp_path, write_json):
     write_json(tmp_path / ".claude.json", {"mcpServers": {"notes": {"type": "stdio", "command": "notes-mcp"}}})
 
@@ -140,6 +147,21 @@ def test_server_declared_in_both_mcp_json_and_manifest_is_listed_once(fixture_ho
     result = discover(home=fixture_home, project=Path("/Users/example/Projects/fresh"))
 
     assert [s["name"] for s in result["servers"]].count("plugin:acme:acme") == 1
+
+
+def test_plugin_installed_outside_the_claude_plugins_directory_is_read_where_it_is(tmp_path, write_json):
+    home = tmp_path / "home"
+    plugin_dir = tmp_path / "custom-cache" / "far"
+    write_json(home / ".claude" / "settings.json", {"enabledPlugins": {"far@mkt": True}})
+    write_json(plugin_dir / ".mcp.json", {"mcpServers": {"srv": {"type": "http", "url": "https://example.com"}}})
+    write_json(
+        home / ".claude" / "plugins" / "installed_plugins.json",
+        {"version": 2, "plugins": {"far@mkt": [{"scope": "user", "installPath": str(plugin_dir)}]}},
+    )
+
+    result = discover(home=home, project=tmp_path / "proj")
+
+    assert [s["name"] for s in servers_of(result, "plugin")] == ["plugin:far:srv"]
 
 
 def test_server_declared_only_in_the_plugin_manifest_is_found(tmp_path, write_json, install_plugin):
