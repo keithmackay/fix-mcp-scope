@@ -209,6 +209,47 @@ def test_connector_listed_in_disabled_mcp_servers_is_disabled_for_the_project(fi
     assert by_name(result, "claude.ai Example Mail")["disabled_for_project"] is False
 
 
+def test_chrome_extension_is_listed_as_report_only_when_installed(tmp_path, write_json):
+    write_json(tmp_path / ".claude.json", {"cachedChromeExtensionInstalled": True})
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert servers_of(result, "chrome") == [
+        {
+            "name": "claude-in-chrome",
+            "source": "chrome",
+            "defined_in": None,
+            "plugin": None,
+            "disabled_for_project": False,
+            "manageable": False,
+            "live": None,
+        }
+    ]
+
+
+def test_chrome_extension_listed_in_disabled_mcp_servers_is_disabled_for_the_project(tmp_path, write_json):
+    project = tmp_path / "proj"
+    write_json(
+        tmp_path / ".claude.json",
+        {
+            "cachedChromeExtensionInstalled": True,
+            "projects": {str(project): {"disabledMcpServers": ["claude-in-chrome"]}},
+        },
+    )
+
+    result = discover(home=tmp_path, project=project)
+
+    assert by_name(result, "claude-in-chrome")["disabled_for_project"] is True
+
+
+def test_chrome_extension_is_not_listed_when_not_installed(tmp_path, write_json):
+    write_json(tmp_path / ".claude.json", {"cachedChromeExtensionInstalled": False})
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert servers_of(result, "chrome") == []
+
+
 def test_manifest_servers_given_as_a_file_path_are_reported_as_unreadable(tmp_path, write_json, install_plugin):
     write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"ptr@mkt": True}})
     install_plugin(tmp_path, "ptr@mkt", manifest_servers="./servers.json")

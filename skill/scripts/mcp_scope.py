@@ -139,6 +139,13 @@ def _connector_servers(claude_json, entry):
     ]
 
 
+def _chrome_servers(claude_json, entry):
+    if not claude_json.get("cachedChromeExtensionInstalled"):
+        return []
+    name = "claude-in-chrome"
+    return [_server(name, "chrome", disabled_for_project=name in _disabled_servers(entry), manageable=False)]
+
+
 def discover(home, project):
     claude_json = _read_json(Path(home) / ".claude.json")
     entry = _project_entry(claude_json, project)
@@ -146,6 +153,6 @@ def discover(home, project):
     plugin, plugin_warnings = _plugin_servers(home, project, entry)
     return {
         "project": str(project),
-        "servers": configured + plugin + _connector_servers(claude_json, entry),
+        "servers": configured + plugin + _connector_servers(claude_json, entry) + _chrome_servers(claude_json, entry),
         "warnings": configured_warnings + plugin_warnings,
     }
