@@ -95,3 +95,10 @@ Facts for the parser:
 ## Live vs config
 
 A config write is not a live reconnect. After a toggle through `/mcp`, tools disconnect and reconnect immediately. After a hand-edit of `~/.claude.json` the running session may keep its old state until Keith reconnects (`/mcp`) or restarts. Read-back verification (Phase 5) checks the config; the skill's final message must say a reconnect or restart is needed for the session to match.
+
+## Findings from the first real-config discovery run (2026-12-16)
+
+- The 19 servers visible in `/context` were all found. The roster in `claudeAiMcpEverConnected` also listed connectors that were not connected at the time (absent from `/context`), so `live` really is unknown until measured.
+- A plugin enabled in `enabledPlugins` can still be missing from the live session (the cloudflare server after a re-enable), so config state and live state genuinely differ.
+- Real plugin manifests (`.claude-plugin/plugin.json`) set `mcpServers` to the string `"./.mcp.json"`, a path relative to the plugin directory, not an inline object. An earlier check in this project only tested that the key was present and wrongly concluded it was inline. Discovery now follows the path.
+- `installed_plugins.json` holds several entries per plugin (a `user` install plus `project` installs with a `projectPath`), and `installPath` is an absolute path on the machine that installed it, so discovery re-roots it under the given home's `.claude/plugins`.
