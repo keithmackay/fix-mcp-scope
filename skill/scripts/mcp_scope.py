@@ -7,11 +7,24 @@ CONFIGURED_SCOPES = ("local", "project", "user")
 SOURCE_ORDER = ("configured", "plugin", "connector", "chrome")
 
 
+class ConfigError(Exception):
+    pass
+
+
 def _read_json(path):
     path = Path(path)
     if not path.exists():
         return {}
-    return json.loads(path.read_text())
+    text = path.read_text()
+    if not text.strip():
+        return {}
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ConfigError(f"{path}: invalid JSON ({error})") from error
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: expected a JSON object")
+    return data
 
 
 def _project_entry(claude_json, project):
@@ -121,7 +134,11 @@ def _plugin_servers(home, project, entry):
         if install is None:
             continue
         plugin_name = plugin_id.split("@")[0]
-        server_names, fully_read = _plugin_server_names(_plugin_dir(home, install["installPath"]))
+        try:
+            server_names, fully_read = _plugin_server_names(_plugin_dir(home, install["installPath"]))
+        except ConfigError as error:
+            warnings.append(f"plugin {plugin_id}: {error}; its servers are not listed")
+            continue
         if not fully_read:
             warnings.append(
                 f"plugin {plugin_id} declares mcpServers in a form discover does not read; its servers are not listed"

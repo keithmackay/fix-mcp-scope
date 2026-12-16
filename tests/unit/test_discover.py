@@ -2,7 +2,9 @@
 # ABOUTME: Runs against synthetic fake homes (fixtures/home or tmp_path), never the real ~/.claude*.
 from pathlib import Path
 
-from mcp_scope import discover
+import pytest
+
+from mcp_scope import ConfigError, discover
 
 
 def test_empty_home_gives_empty_inventory(tmp_path):
@@ -284,6 +286,60 @@ def test_name_used_by_two_sources_is_reported_once_with_a_warning(tmp_path, writ
 
     assert [(s["name"], s["source"]) for s in result["servers"]] == [("plugin:p:srv", "configured")]
     assert result["warnings"] == ["plugin:p:srv is used by both configured and plugin servers; keeping configured"]
+
+
+CORE_CONFIG_FILES = [
+    (".claude.json", "home"),
+    (".claude/settings.json", "home"),
+    (".claude/plugins/installed_plugins.json", "home"),
+    (".mcp.json", "project"),
+    (".claude/settings.json", "project"),
+    (".claude/settings.local.json", "project"),
+]
+
+
+@pytest.mark.parametrize("relative_path, base", CORE_CONFIG_FILES)
+def test_malformed_core_config_file_stops_discovery_and_names_the_file(tmp_path, relative_path, base):
+    project = tmp_path / "proj"
+    broken = (tmp_path if base == "home" else project) / relative_path
+    broken.parent.mkdir(parents=True, exist_ok=True)
+    broken.write_text("{not json")
+
+    with pytest.raises(ConfigError, match=str(broken)):
+        discover(home=tmp_path, project=project)
+
+
+def test_core_config_file_that_is_not_a_json_object_stops_discovery(tmp_path):
+    (tmp_path / ".claude.json").write_text("[]")
+
+    with pytest.raises(ConfigError, match="expected a JSON object"):
+        discover(home=tmp_path, project=tmp_path / "proj")
+
+
+def test_empty_config_file_is_treated_as_having_no_content(tmp_path):
+    (tmp_path / ".claude.json").write_text("")
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert result["servers"] == []
+
+
+@pytest.mark.parametrize("broken_file", [".mcp.json", ".claude-plugin/plugin.json"])
+def test_malformed_plugin_file_skips_only_that_plugin_with_a_warning(
+    tmp_path, write_json, install_plugin, broken_file
+):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"good@mkt": True, "bad@mkt": True}})
+    install_plugin(tmp_path, "good@mkt", mcp_json={"srv": {"type": "http", "url": "https://example.com"}})
+    install_plugin(tmp_path, "bad@mkt", mcp_json={}, manifest_servers={})
+    broken = tmp_path / ".claude" / "plugins" / "cache" / "mkt" / "bad" / "1.0.0" / broken_file
+    broken.write_text("{not json")
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert [s["name"] for s in servers_of(result, "plugin")] == ["plugin:good:srv"]
+    assert len(result["warnings"]) == 1
+    assert "plugin bad@mkt" in result["warnings"][0]
+    assert str(broken) in result["warnings"][0]
 
 
 def test_manifest_servers_given_as_a_file_path_are_reported_as_unreadable(tmp_path, write_json, install_plugin):
