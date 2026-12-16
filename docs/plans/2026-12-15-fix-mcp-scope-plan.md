@@ -74,12 +74,19 @@ Tasks (each: write failing test, implement, pass, commit):
 Edge cases to test: missing files, empty JSON, malformed JSON (error with file path, not a traceback), a server name present in two sources.
 
 ## Phase 3: Measurement
-**Goal:** `measure` adds `tokens` and `tokens_source: context|estimate` to each entry.
+**Goal:** `measure` adds `tokens`, `tokens_source: context|cache|null`, `measured` (date) and `needs_auth` to each inventory entry.
 
-1. `/context` parser: pure function over text, tested on the captured sample; unknown format -> raise `ContextFormatError` (caller falls back).
-2. Schema estimator: `ceil(len(json.dumps(tool schema))/4)` summed per server; tool lists come from a caller-supplied JSON file (skill gathers them from the live tool list), not from the helper connecting out.
-3. Combiner: prefer `/context`, else estimate flagged `~`; servers with neither get `tokens: null` and print `(?K)`.
-4. Formatting helper: `12400 -> "12K"`, `<500 -> "<1K"`, estimates prefixed `~`.
+**Decisions (Keith, 2026-12-16):**
+- Servers `/context` does not show (disabled, needs-auth, stale) have no schemas for an estimator to count, so the planned schema estimator is replaced by a **last-known-cost cache**.
+- The skill gets `/context` by asking Keith to run it, then reading the latest output from the project's session transcript (paste as the fallback if the transcript route fails).
+- Keep the `(12K)` format; the table header says once that K means schema tokens loaded on demand.
+
+Tasks (each: failing test, implement, pass, commit):
+1. **Transcript lookup:** `project_transcript_dir(home, project)` maps a project to `~/.claude/projects/<encoded>/` (encoding rule verified against real directory names); `latest-context --home H --project P` prints the newest `/context` output found in that directory's JSONL files, or exits non-zero with a message if none. Spike first: confirm how the transcript stores `/context` output (markdown table vs ANSI) before building the parser around it.
+2. **`/context` parser:** pure function over text, tested on `tests/fixtures/context_sample.md`; returns per-server token totals, tool counts and a `needs_auth` flag (only `authenticate` / `complete_authentication` tools); unknown format -> `ContextFormatError`. Server names are matched by normalising display names with `re.sub(r"[^A-Za-z0-9_-]", "_", name)`; never match by prefix.
+3. **Cost cache:** read/write `~/.claude/fix-mcp-scope-costs.json` (`{"version": 1, "servers": {name: {"tokens", "measured", "needs_auth"}}}`); a stub-only observation never overwrites a real measurement; date is injected for tests.
+4. **Combiner / `measure`:** takes a `discover` inventory plus a `/context` text; `/context` value first, cache second, otherwise `tokens: null`; updates the cache from the `/context` text.
+5. **Formatter:** `12400 -> "12K"`, `<500 -> "<1K"`, cache hits `"12K, measured 2026-12-10"`, unknown `"?K"`, needs-auth shown as such.
 
 Skill rule: SKILL.md must run measurement **before** any disable, because `/context` only shows enabled servers.
 

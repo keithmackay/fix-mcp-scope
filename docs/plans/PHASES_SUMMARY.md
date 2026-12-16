@@ -8,7 +8,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 |-------|-------|--------|
 | 1 | Spike: verify toggle mechanics | ✅ Complete |
 | 2 | Discovery | ✅ Complete |
-| 3 | Measurement | 🔲 Not Started |
+| 3 | Measurement | 🟨 In Progress |
 | 4 | Classification | 🔲 Not Started |
 | 5 | Apply, backup, undo | 🔲 Not Started |
 | 6 | SKILL.md and end-to-end | 🔲 Not Started |
@@ -41,12 +41,13 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 
 ## Phase 3: Measurement
 **Goal:** `measure` adds token cost per server.
-- `/context` parser (raises `ContextFormatError` on unknown format)
-- Schema-size estimator (chars/4, `~` marked)
-- Combiner preferring `/context`, falling back to estimate
-- Formatter (`12K`, `<1K`, `~3K`, `(?K)`)
+- Locate and read the latest `/context` output from the session transcript (project transcript-directory lookup, shared with Phase 4)
+- `/context` parser (raises `ContextFormatError` on unknown format; flags needs-auth stub servers)
+- Last-known-cost cache (`~/.claude/fix-mcp-scope-costs.json`) in place of a schema estimator
+- Combiner: `/context` first, cache second, otherwise unknown
+- Formatter (`12K`, `<1K`, `12K, measured 2026-12-10`, `(?K)`, needs auth) plus the one-line header explaining K
 
-**Deliverables:** `measure` subcommand with tests. SKILL.md must measure before disabling.
+**Deliverables:** `latest-context` and `measure` subcommands with tests. SKILL.md must measure before disabling.
 
 ## Phase 4: Classification
 **Goal:** `classify` returns `ENABLE_PROJECT(reason)` or `ASK` per server.
