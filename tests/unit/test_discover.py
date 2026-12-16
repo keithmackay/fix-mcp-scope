@@ -185,6 +185,30 @@ def test_project_install_is_used_instead_of_user_install_for_that_project(tmp_pa
     assert [s["name"] for s in servers_of(elsewhere, "plugin")] == ["plugin:both:old"]
 
 
+def test_every_connector_in_the_roster_is_listed_with_unknown_live_status(fixture_home):
+    result = discover(home=fixture_home, project=Path("/Users/example/Projects/fresh"))
+
+    assert servers_of(result, "connector") == [
+        {
+            "name": name,
+            "source": "connector",
+            "defined_in": None,
+            "plugin": None,
+            "disabled_for_project": False,
+            "manageable": True,
+            "live": None,
+        }
+        for name in ("claude.ai Example Mail", "claude.ai Example Chat", "claude.ai Example Canvas")
+    ]
+
+
+def test_connector_listed_in_disabled_mcp_servers_is_disabled_for_the_project(fixture_home):
+    result = discover(home=fixture_home, project=Path("/Users/example/Projects/demo"))
+
+    assert by_name(result, "claude.ai Example Canvas")["disabled_for_project"] is True
+    assert by_name(result, "claude.ai Example Mail")["disabled_for_project"] is False
+
+
 def test_manifest_servers_given_as_a_file_path_are_reported_as_unreadable(tmp_path, write_json, install_plugin):
     write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"ptr@mkt": True}})
     install_plugin(tmp_path, "ptr@mkt", manifest_servers="./servers.json")

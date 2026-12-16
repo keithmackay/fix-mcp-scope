@@ -46,6 +46,10 @@ def _enabled_plugins(home, project):
     return sorted(plugin_id for plugin_id, is_on in enabled.items() if is_on)
 
 
+def _disabled_servers(entry):
+    return set(entry.get("disabledMcpServers", []))
+
+
 def _server(name, source, defined_in=None, plugin=None, disabled_for_project=False, manageable=True):
     return {
         "name": name,
@@ -64,7 +68,7 @@ def _configured_servers(home, project, claude_json, entry):
         "project": _read_json(Path(project) / ".mcp.json").get("mcpServers", {}),
         "user": claude_json.get("mcpServers", {}),
     }
-    disabled = set(entry.get("disabledMcpServers", []))
+    disabled = _disabled_servers(entry)
     disabled_mcpjson = set(_disabled_mcpjson_servers(home, project, entry))
     servers = {}
     warnings = []
@@ -108,7 +112,7 @@ def _plugin_server_names(plugin_dir):
 
 def _plugin_servers(home, project, entry):
     installed = _read_json(Path(home) / ".claude" / "plugins" / "installed_plugins.json").get("plugins", {})
-    disabled = set(entry.get("disabledMcpServers", []))
+    disabled = _disabled_servers(entry)
     servers = []
     warnings = []
     for plugin_id in _enabled_plugins(home, project):
@@ -127,6 +131,14 @@ def _plugin_servers(home, project, entry):
     return servers, warnings
 
 
+def _connector_servers(claude_json, entry):
+    disabled = _disabled_servers(entry)
+    return [
+        _server(name, "connector", disabled_for_project=name in disabled)
+        for name in claude_json.get("claudeAiMcpEverConnected", [])
+    ]
+
+
 def discover(home, project):
     claude_json = _read_json(Path(home) / ".claude.json")
     entry = _project_entry(claude_json, project)
@@ -134,6 +146,6 @@ def discover(home, project):
     plugin, plugin_warnings = _plugin_servers(home, project, entry)
     return {
         "project": str(project),
-        "servers": configured + plugin,
+        "servers": configured + plugin + _connector_servers(claude_json, entry),
         "warnings": configured_warnings + plugin_warnings,
     }
