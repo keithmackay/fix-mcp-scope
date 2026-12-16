@@ -1,0 +1,10 @@
+{
+  "name": "acme",
+  "version": "1.0.0",
+  "mcpServers": {
+    "acme": {
+      "type": "http",
+      "url": "https://example.com/acme/mcp"
+    }
+  }
+}

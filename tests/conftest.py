@@ -20,3 +20,23 @@ def write_json():
         return path
 
     return write
+
+
+@pytest.fixture
+def install_plugin(write_json):
+    def install(home, plugin_id, version="1.0.0", mcp_json=None, manifest_servers=None, scope="user", project_path=None):
+        name, marketplace = plugin_id.split("@")
+        plugin_dir = Path(home) / ".claude" / "plugins" / "cache" / marketplace / name / version
+        if mcp_json is not None:
+            write_json(plugin_dir / ".mcp.json", {"mcpServers": mcp_json})
+        if manifest_servers is not None:
+            write_json(plugin_dir / ".claude-plugin" / "plugin.json", {"name": name, "mcpServers": manifest_servers})
+        record_path = Path(home) / ".claude" / "plugins" / "installed_plugins.json"
+        record = json.loads(record_path.read_text()) if record_path.exists() else {"version": 2, "plugins": {}}
+        install_entry = {"scope": scope, "installPath": str(plugin_dir), "version": version}
+        if project_path is not None:
+            install_entry["projectPath"] = str(project_path)
+        record["plugins"].setdefault(plugin_id, []).append(install_entry)
+        write_json(record_path, record)
+
+    return install

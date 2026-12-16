@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "plugins": {
+    "acme@example-marketplace": [
+      {
+        "scope": "user",
+        "installPath": "/Users/example/.claude/plugins/cache/example-marketplace/acme/1.0.0",
+        "version": "1.0.0"
+      }
+    ],
+    "unused@example-marketplace": [
+      {
+        "scope": "user",
+        "installPath": "/Users/example/.claude/plugins/cache/example-marketplace/unused/0.2.0",
+        "version": "0.2.0"
+      }
+    ]
+  }
+}

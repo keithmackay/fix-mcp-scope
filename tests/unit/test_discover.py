@@ -104,3 +104,105 @@ def test_server_defined_in_two_scopes_is_reported_once_at_the_highest_scope(tmp_
 
     assert [s["defined_in"] for s in result["servers"] if s["name"] == "dup"] == ["local"]
     assert result["warnings"] == ["dup is defined in local and user scope; local takes precedence"]
+
+
+def test_enabled_plugin_server_is_named_after_plugin_and_server(fixture_home):
+    result = discover(home=fixture_home, project=Path("/Users/example/Projects/fresh"))
+
+    assert servers_of(result, "plugin") == [
+        {
+            "name": "plugin:acme:acme",
+            "source": "plugin",
+            "defined_in": None,
+            "plugin": "acme@example-marketplace",
+            "disabled_for_project": False,
+            "manageable": True,
+            "live": None,
+        }
+    ]
+
+
+def test_plugin_disabled_in_enabled_plugins_contributes_no_servers(fixture_home):
+    result = discover(home=fixture_home, project=Path("/Users/example/Projects/fresh"))
+
+    assert "plugin:unused:ghost" not in [s["name"] for s in result["servers"]]
+
+
+def test_plugin_server_listed_in_disabled_mcp_servers_is_disabled_for_the_project(fixture_home):
+    result = discover(home=fixture_home, project=Path("/Users/example/Projects/demo"))
+
+    assert by_name(result, "plugin:acme:acme")["disabled_for_project"] is True
+
+
+def test_server_declared_in_both_mcp_json_and_manifest_is_listed_once(fixture_home):
+    result = discover(home=fixture_home, project=Path("/Users/example/Projects/fresh"))
+
+    assert [s["name"] for s in result["servers"]].count("plugin:acme:acme") == 1
+
+
+def test_server_declared_only_in_the_plugin_manifest_is_found(tmp_path, write_json, install_plugin):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"solo@mkt": True}})
+    install_plugin(tmp_path, "solo@mkt", manifest_servers={"inline": {"type": "http", "url": "https://example.com"}})
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert [s["name"] for s in servers_of(result, "plugin")] == ["plugin:solo:inline"]
+
+
+def test_project_scoped_install_only_applies_to_its_own_project(tmp_path, write_json, install_plugin):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"scoped@mkt": True}})
+    install_plugin(
+        tmp_path,
+        "scoped@mkt",
+        mcp_json={"s": {"type": "http", "url": "https://example.com"}},
+        scope="project",
+        project_path=tmp_path / "a",
+    )
+
+    in_a = discover(home=tmp_path, project=tmp_path / "a")
+    in_b = discover(home=tmp_path, project=tmp_path / "b")
+
+    assert [s["name"] for s in servers_of(in_a, "plugin")] == ["plugin:scoped:s"]
+    assert servers_of(in_b, "plugin") == []
+
+
+def test_project_install_is_used_instead_of_user_install_for_that_project(tmp_path, write_json, install_plugin):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"both@mkt": True}})
+    install_plugin(tmp_path, "both@mkt", version="1.0.0", mcp_json={"old": {"type": "http", "url": "https://example.com"}})
+    install_plugin(
+        tmp_path,
+        "both@mkt",
+        version="2.0.0",
+        mcp_json={"new": {"type": "http", "url": "https://example.com"}},
+        scope="project",
+        project_path=tmp_path / "proj",
+    )
+
+    in_project = discover(home=tmp_path, project=tmp_path / "proj")
+    elsewhere = discover(home=tmp_path, project=tmp_path / "other")
+
+    assert [s["name"] for s in servers_of(in_project, "plugin")] == ["plugin:both:new"]
+    assert [s["name"] for s in servers_of(elsewhere, "plugin")] == ["plugin:both:old"]
+
+
+def test_manifest_servers_given_as_a_file_path_are_reported_as_unreadable(tmp_path, write_json, install_plugin):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"ptr@mkt": True}})
+    install_plugin(tmp_path, "ptr@mkt", manifest_servers="./servers.json")
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert servers_of(result, "plugin") == []
+    assert result["warnings"] == [
+        "plugin ptr@mkt declares mcpServers in a form discover does not read; its servers are not listed"
+    ]
+
+
+def test_project_settings_override_user_settings_for_plugin_enablement(tmp_path, write_json, install_plugin):
+    project = tmp_path / "proj"
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"p@mkt": True}})
+    write_json(project / ".claude" / "settings.local.json", {"enabledPlugins": {"p@mkt": False}})
+    install_plugin(tmp_path, "p@mkt", mcp_json={"srv": {"type": "http", "url": "https://example.com"}})
+
+    result = discover(home=tmp_path, project=project)
+
+    assert servers_of(result, "plugin") == []

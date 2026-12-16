@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ghost": {
+      "type": "http",
+      "url": "https://example.com/ghost/mcp"
+    }
+  }
+}

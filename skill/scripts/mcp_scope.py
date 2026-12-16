@@ -24,16 +24,26 @@ def _project_entry(claude_json, project):
     return {}
 
 
-def _disabled_mcpjson_servers(home, project, entry):
-    names = list(entry.get("disabledMcpjsonServers", []))
-    settings_files = (
+def _settings_files(home, project):
+    return (
         Path(home) / ".claude" / "settings.json",
         Path(project) / ".claude" / "settings.json",
         Path(project) / ".claude" / "settings.local.json",
     )
-    for settings_file in settings_files:
+
+
+def _disabled_mcpjson_servers(home, project, entry):
+    names = list(entry.get("disabledMcpjsonServers", []))
+    for settings_file in _settings_files(home, project):
         names += _read_json(settings_file).get("disabledMcpjsonServers", [])
     return names
+
+
+def _enabled_plugins(home, project):
+    enabled = {}
+    for settings_file in _settings_files(home, project):
+        enabled.update(_read_json(settings_file).get("enabledPlugins", {}))
+    return sorted(plugin_id for plugin_id, is_on in enabled.items() if is_on)
 
 
 def _server(name, source, defined_in=None, plugin=None, disabled_for_project=False, manageable=True):
@@ -69,8 +79,61 @@ def _configured_servers(home, project, claude_json, entry):
     return list(servers.values()), warnings
 
 
+def _install_for_project(installs, project):
+    wanted = str(project).lower()
+    for install in installs:
+        if install.get("scope") == "project" and install.get("projectPath", "").lower() == wanted:
+            return install
+    for install in installs:
+        if install.get("scope") == "user":
+            return install
+    return None
+
+
+def _plugin_dir(home, install_path):
+    parts = Path(install_path).parts
+    for i in range(len(parts) - 1):
+        if parts[i : i + 2] == (".claude", "plugins"):
+            return Path(home, *parts[i:])
+    return Path(install_path)
+
+
+def _plugin_server_names(plugin_dir):
+    from_mcp_json = _read_json(plugin_dir / ".mcp.json").get("mcpServers", {})
+    from_manifest = _read_json(plugin_dir / ".claude-plugin" / "plugin.json").get("mcpServers", {})
+    if not isinstance(from_manifest, dict):
+        return list(from_mcp_json), False
+    return list(dict.fromkeys([*from_mcp_json, *from_manifest])), True
+
+
+def _plugin_servers(home, project, entry):
+    installed = _read_json(Path(home) / ".claude" / "plugins" / "installed_plugins.json").get("plugins", {})
+    disabled = set(entry.get("disabledMcpServers", []))
+    servers = []
+    warnings = []
+    for plugin_id in _enabled_plugins(home, project):
+        install = _install_for_project(installed.get(plugin_id, []), project)
+        if install is None:
+            continue
+        plugin_name = plugin_id.split("@")[0]
+        server_names, fully_read = _plugin_server_names(_plugin_dir(home, install["installPath"]))
+        if not fully_read:
+            warnings.append(
+                f"plugin {plugin_id} declares mcpServers in a form discover does not read; its servers are not listed"
+            )
+        for server_name in server_names:
+            name = f"plugin:{plugin_name}:{server_name}"
+            servers.append(_server(name, "plugin", plugin=plugin_id, disabled_for_project=name in disabled))
+    return servers, warnings
+
+
 def discover(home, project):
     claude_json = _read_json(Path(home) / ".claude.json")
     entry = _project_entry(claude_json, project)
-    servers, warnings = _configured_servers(home, project, claude_json, entry)
-    return {"project": str(project), "servers": servers, "warnings": warnings}
+    configured, configured_warnings = _configured_servers(home, project, claude_json, entry)
+    plugin, plugin_warnings = _plugin_servers(home, project, entry)
+    return {
+        "project": str(project),
+        "servers": configured + plugin,
+        "warnings": configured_warnings + plugin_warnings,
+    }
