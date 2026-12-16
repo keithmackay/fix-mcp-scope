@@ -1,6 +1,8 @@
 # ABOUTME: Helper for the fix-mcp-scope skill: finds MCP servers and their per-project state.
 # ABOUTME: Stdlib only; every function takes explicit home/project paths so tests never touch real config.
+import argparse
 import json
+import sys
 from pathlib import Path
 
 CONFIGURED_SCOPES = ("local", "project", "user")
@@ -193,3 +195,23 @@ def discover(home, project):
         "servers": servers,
         "warnings": configured_warnings + plugin_warnings + merge_warnings,
     }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="mcp_scope")
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    discover_parser = subcommands.add_parser("discover", help="list every MCP server and its state for a project")
+    discover_parser.add_argument("--home", type=Path, default=Path.home())
+    discover_parser.add_argument("--project", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    try:
+        inventory = discover(home=args.home, project=args.project)
+    except ConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(inventory, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
