@@ -46,7 +46,7 @@ Rules worth knowing:
 
 - Configured servers come from the project entry in `~/.claude.json` (`local`), the project's `.mcp.json` (`project`) and top-level `mcpServers` in `~/.claude.json` (`user`). The user-scope key is documented but unverified on a real machine.
 - A server defined in two scopes is reported once, at `local` > `project` > `user`, with a warning.
-- Plugin servers are listed only for plugins enabled in `enabledPlugins` (user, then project, then local settings; later wins). A project-scoped install for this project beats the user install. Servers come from the plugin's `.mcp.json` and the inline `mcpServers` in `.claude-plugin/plugin.json`. A manifest that gives `mcpServers` as a path is reported as a warning, not read.
+- Plugin servers are listed only for plugins enabled in `enabledPlugins` (user, then project, then local settings; later wins). A project-scoped install for this project beats the user install. Servers come from the plugin's `.mcp.json` and the inline `mcpServers` in `.claude-plugin/plugin.json`. A manifest may give `mcpServers` inline or as a path relative to the plugin directory (the real stripe and cloudflare manifests use `"./.mcp.json"`); both are read, and a path to the default `.mcp.json` does not double-count. A path to a missing file, or any other form (a list, say), adds a warning and the servers declared there are not listed.
 - Connectors come from `claudeAiMcpEverConnected`, which means "ever connected"; `live` stays unknown.
 - The Chrome extension appears (report-only) when `cachedChromeExtensionInstalled` is true.
 - The project entry is found by exact path, then case-insensitively; a project with no entry reports no project-level servers.

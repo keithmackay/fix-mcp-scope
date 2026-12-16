@@ -364,15 +364,57 @@ def test_malformed_plugin_file_skips_only_that_plugin_with_a_warning(
     assert str(broken) in result["warnings"][0]
 
 
-def test_manifest_servers_given_as_a_file_path_are_reported_as_unreadable(tmp_path, write_json, install_plugin):
+def test_manifest_pointing_at_the_default_mcp_json_lists_its_servers_once_without_warning(
+    tmp_path, write_json, install_plugin
+):
     write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"ptr@mkt": True}})
-    install_plugin(tmp_path, "ptr@mkt", manifest_servers="./servers.json")
+    install_plugin(
+        tmp_path, "ptr@mkt", mcp_json={"srv": {"type": "http", "url": "https://example.com"}}, manifest_servers="./.mcp.json"
+    )
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert [s["name"] for s in servers_of(result, "plugin")] == ["plugin:ptr:srv"]
+    assert result["warnings"] == []
+
+
+def test_manifest_pointing_at_another_file_lists_the_servers_in_that_file(tmp_path, write_json, install_plugin):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"ptr@mkt": True}})
+    install_plugin(tmp_path, "ptr@mkt", manifest_servers="./config/servers.json")
+    plugin_dir = tmp_path / ".claude" / "plugins" / "cache" / "mkt" / "ptr" / "1.0.0"
+    write_json(
+        plugin_dir / "config" / "servers.json", {"mcpServers": {"extra": {"type": "http", "url": "https://example.com"}}}
+    )
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert [s["name"] for s in servers_of(result, "plugin")] == ["plugin:ptr:extra"]
+    assert result["warnings"] == []
+
+
+def test_manifest_pointing_at_a_missing_file_warns_but_keeps_the_other_servers(tmp_path, write_json, install_plugin):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"ptr@mkt": True}})
+    install_plugin(
+        tmp_path, "ptr@mkt", mcp_json={"srv": {"type": "http", "url": "https://example.com"}}, manifest_servers="./nope.json"
+    )
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert [s["name"] for s in servers_of(result, "plugin")] == ["plugin:ptr:srv"]
+    assert result["warnings"] == [
+        "plugin ptr@mkt points mcpServers at ./nope.json, which does not exist; servers declared there are not listed"
+    ]
+
+
+def test_manifest_servers_in_an_unrecognised_form_are_reported_as_unreadable(tmp_path, write_json, install_plugin):
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"ptr@mkt": True}})
+    install_plugin(tmp_path, "ptr@mkt", manifest_servers=["./servers.json"])
 
     result = discover(home=tmp_path, project=tmp_path / "proj")
 
     assert servers_of(result, "plugin") == []
     assert result["warnings"] == [
-        "plugin ptr@mkt declares mcpServers in a form discover does not read; its servers are not listed"
+        "plugin ptr@mkt declares mcpServers in a form discover does not read; servers declared there are not listed"
     ]
 
 

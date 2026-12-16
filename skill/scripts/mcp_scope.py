@@ -118,12 +118,22 @@ def _plugin_dir(home, install_path):
     return Path(install_path)
 
 
+def _manifest_servers(plugin_dir):
+    declared = _read_json(plugin_dir / ".claude-plugin" / "plugin.json").get("mcpServers", {})
+    if isinstance(declared, dict):
+        return declared, None
+    if isinstance(declared, str):
+        target = plugin_dir / declared
+        if not target.exists():
+            return {}, f"points mcpServers at {declared}, which does not exist"
+        return _read_json(target).get("mcpServers", {}), None
+    return {}, "declares mcpServers in a form discover does not read"
+
+
 def _plugin_server_names(plugin_dir):
     from_mcp_json = _read_json(plugin_dir / ".mcp.json").get("mcpServers", {})
-    from_manifest = _read_json(plugin_dir / ".claude-plugin" / "plugin.json").get("mcpServers", {})
-    if not isinstance(from_manifest, dict):
-        return list(from_mcp_json), False
-    return list(dict.fromkeys([*from_mcp_json, *from_manifest])), True
+    from_manifest, problem = _manifest_servers(plugin_dir)
+    return list(dict.fromkeys([*from_mcp_json, *from_manifest])), problem
 
 
 def _plugin_servers(home, project, entry):
@@ -137,14 +147,12 @@ def _plugin_servers(home, project, entry):
             continue
         plugin_name = plugin_id.split("@")[0]
         try:
-            server_names, fully_read = _plugin_server_names(_plugin_dir(home, install["installPath"]))
+            server_names, problem = _plugin_server_names(_plugin_dir(home, install["installPath"]))
         except ConfigError as error:
             warnings.append(f"plugin {plugin_id}: {error}; its servers are not listed")
             continue
-        if not fully_read:
-            warnings.append(
-                f"plugin {plugin_id} declares mcpServers in a form discover does not read; its servers are not listed"
-            )
+        if problem:
+            warnings.append(f"plugin {plugin_id} {problem}; servers declared there are not listed")
         for server_name in server_names:
             name = f"plugin:{plugin_name}:{server_name}"
             servers.append(_server(name, "plugin", plugin=plugin_id, disabled_for_project=name in disabled))
