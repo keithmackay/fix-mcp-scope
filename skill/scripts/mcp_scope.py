@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 CONFIGURED_SCOPES = ("local", "project", "user")
+SOURCE_ORDER = ("configured", "plugin", "connector", "chrome")
 
 
 def _read_json(path):
@@ -146,13 +147,32 @@ def _chrome_servers(claude_json, entry):
     return [_server(name, "chrome", disabled_for_project=name in _disabled_servers(entry), manageable=False)]
 
 
+def _merge_servers(servers):
+    ordered = sorted(servers, key=lambda server: (SOURCE_ORDER.index(server["source"]), server["name"]))
+    merged = {}
+    warnings = []
+    for server in ordered:
+        kept = merged.get(server["name"])
+        if kept is None:
+            merged[server["name"]] = server
+        else:
+            warnings.append(
+                f"{server['name']} is used by both {kept['source']} and {server['source']} servers; "
+                f"keeping {kept['source']}"
+            )
+    return list(merged.values()), warnings
+
+
 def discover(home, project):
     claude_json = _read_json(Path(home) / ".claude.json")
     entry = _project_entry(claude_json, project)
     configured, configured_warnings = _configured_servers(home, project, claude_json, entry)
     plugin, plugin_warnings = _plugin_servers(home, project, entry)
+    servers, merge_warnings = _merge_servers(
+        configured + plugin + _connector_servers(claude_json, entry) + _chrome_servers(claude_json, entry)
+    )
     return {
         "project": str(project),
-        "servers": configured + plugin + _connector_servers(claude_json, entry) + _chrome_servers(claude_json, entry),
-        "warnings": configured_warnings + plugin_warnings,
+        "servers": servers,
+        "warnings": configured_warnings + plugin_warnings + merge_warnings,
     }

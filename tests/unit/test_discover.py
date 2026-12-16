@@ -198,7 +198,7 @@ def test_every_connector_in_the_roster_is_listed_with_unknown_live_status(fixtur
             "manageable": True,
             "live": None,
         }
-        for name in ("claude.ai Example Mail", "claude.ai Example Chat", "claude.ai Example Canvas")
+        for name in ("claude.ai Example Canvas", "claude.ai Example Chat", "claude.ai Example Mail")
     ]
 
 
@@ -248,6 +248,42 @@ def test_chrome_extension_is_not_listed_when_not_installed(tmp_path, write_json)
     result = discover(home=tmp_path, project=tmp_path / "proj")
 
     assert servers_of(result, "chrome") == []
+
+
+def test_servers_are_ordered_by_source_then_name(tmp_path, write_json, install_plugin):
+    write_json(
+        tmp_path / ".claude.json",
+        {
+            "mcpServers": {"zeta": {"type": "stdio", "command": "z"}, "alpha": {"type": "stdio", "command": "a"}},
+            "claudeAiMcpEverConnected": ["claude.ai Zed", "claude.ai Abe"],
+            "cachedChromeExtensionInstalled": True,
+        },
+    )
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"p@mkt": True}})
+    install_plugin(tmp_path, "p@mkt", mcp_json={"srv": {"type": "http", "url": "https://example.com"}})
+
+    result = discover(home=tmp_path, project=tmp_path / "proj")
+
+    assert [s["name"] for s in result["servers"]] == [
+        "alpha",
+        "zeta",
+        "plugin:p:srv",
+        "claude.ai Abe",
+        "claude.ai Zed",
+        "claude-in-chrome",
+    ]
+
+
+def test_name_used_by_two_sources_is_reported_once_with_a_warning(tmp_path, write_json, install_plugin):
+    project = tmp_path / "proj"
+    write_json(project / ".mcp.json", {"mcpServers": {"plugin:p:srv": {"type": "http", "url": "https://example.com"}}})
+    write_json(tmp_path / ".claude" / "settings.json", {"enabledPlugins": {"p@mkt": True}})
+    install_plugin(tmp_path, "p@mkt", mcp_json={"srv": {"type": "http", "url": "https://example.com"}})
+
+    result = discover(home=tmp_path, project=project)
+
+    assert [(s["name"], s["source"]) for s in result["servers"]] == [("plugin:p:srv", "configured")]
+    assert result["warnings"] == ["plugin:p:srv is used by both configured and plugin servers; keeping configured"]
 
 
 def test_manifest_servers_given_as_a_file_path_are_reported_as_unreadable(tmp_path, write_json, install_plugin):
