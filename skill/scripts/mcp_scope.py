@@ -310,6 +310,34 @@ def parse_context(text):
     }
 
 
+COST_CACHE_VERSION = 1
+
+
+def _cost_cache_path(home):
+    return Path(home) / ".claude" / "fix-mcp-scope-costs.json"
+
+
+def load_cost_cache(home):
+    try:
+        return _read_json(_cost_cache_path(home)).get("servers", {}), []
+    except ConfigError as error:
+        return {}, [f"ignoring cost cache: {error}"]
+
+
+def record_costs(home, observations, today):
+    servers, _ = load_cost_cache(home)
+    for name, observed in observations.items():
+        known = servers.get(name)
+        has_real_cost = known is not None and not known["needs_auth"]
+        if not observed["needs_auth"]:
+            servers[name] = {"tokens": observed["tokens"], "measured": today, "needs_auth": False}
+        elif not has_real_cost:
+            servers[name] = {"tokens": None, "measured": today, "needs_auth": True}
+    path = _cost_cache_path(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": COST_CACHE_VERSION, "servers": servers}, indent=2) + "\n")
+
+
 def project_context_output(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:
