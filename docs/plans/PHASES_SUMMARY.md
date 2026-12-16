@@ -6,7 +6,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 
 | Phase | Title | Status |
 |-------|-------|--------|
-| 1 | Spike: verify toggle mechanics | 🔲 Not Started |
+| 1 | Spike: verify toggle mechanics | 🟨 In Progress |
 | 2 | Discovery | 🔲 Not Started |
 | 3 | Measurement | 🔲 Not Started |
 | 4 | Classification | 🔲 Not Started |

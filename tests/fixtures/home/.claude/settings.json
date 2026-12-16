@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "acme@example-marketplace": true,
+    "unused@example-marketplace": false
+  }
+}

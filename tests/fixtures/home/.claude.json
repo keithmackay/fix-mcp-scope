@@ -1,0 +1,48 @@
+{
+  "claudeAiMcpEverConnected": [
+    "claude.ai Example Mail",
+    "claude.ai Example Chat",
+    "claude.ai Example Canvas"
+  ],
+  "mcpNeedsAuthNoticed": [
+    "plugin:acme:acme"
+  ],
+  "projects": {
+    "/Users/example/Projects/demo": {
+      "allowedTools": [],
+      "mcpContextUris": [],
+      "mcpServers": {
+        "playwright": {
+          "type": "stdio",
+          "command": "npx",
+          "args": ["@playwright/mcp@latest"],
+          "env": {}
+        }
+      },
+      "enabledMcpjsonServers": [],
+      "disabledMcpjsonServers": [],
+      "hasTrustDialogAccepted": true,
+      "disabledMcpServers": [
+        "claude.ai Example Canvas",
+        "plugin:acme:acme"
+      ]
+    },
+    "/Users/example/Projects/fresh": {
+      "allowedTools": [],
+      "mcpContextUris": [],
+      "mcpServers": {},
+      "enabledMcpjsonServers": [],
+      "disabledMcpjsonServers": [],
+      "hasTrustDialogAccepted": true
+    },
+    "/Users/example/Projects/reenabled": {
+      "allowedTools": [],
+      "mcpContextUris": [],
+      "mcpServers": {},
+      "enabledMcpjsonServers": [],
+      "disabledMcpjsonServers": [],
+      "hasTrustDialogAccepted": true,
+      "disabledMcpServers": []
+    }
+  }
+}
