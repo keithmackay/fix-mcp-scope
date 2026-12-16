@@ -1,0 +1,118 @@
+# fix-mcp-scope: Phases Summary
+
+Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The two documents must stay in sync.
+
+## Current Status
+
+| Phase | Title | Status |
+|-------|-------|--------|
+| 1 | Spike: verify toggle mechanics | 🔲 Not Started |
+| 2 | Discovery | 🔲 Not Started |
+| 3 | Measurement | 🔲 Not Started |
+| 4 | Classification | 🔲 Not Started |
+| 5 | Apply, backup, undo | 🔲 Not Started |
+| 6 | SKILL.md and end-to-end | 🔲 Not Started |
+| 7 | Release | 🔲 Not Started |
+
+## Goal
+
+A Claude Code skill, `fix-mcp-scope`, that audits every MCP server (claude.ai connectors, plugin servers, configured servers) and right-sizes its scope for the current project. It disables all servers, re-enables at project scope those that obviously belong (with reason and token cost), and asks `[g]lobal, [l]ocal, [d]isable, [r]emove?` for the rest.
+
+Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, `Locally ENABLED (3K)`, `Disabled`, `Removed`.
+
+## Phase 1: Spike, verify toggle mechanics
+**Goal:** replace guesses with facts about where each source's enable/disable/scope state lives.
+- Read Claude Code docs on MCP scopes and connector/plugin toggling
+- Snapshot-diff `~/.claude.json` and `settings.json` around real `/mcp` toggles
+- Write `docs/MECHANICS.md` (source x scope table; unsupported cells marked)
+- Capture sanitized fixtures and a real `/context` sample
+
+**Deliverables:** `docs/MECHANICS.md`, `tests/fixtures/`.
+
+## Phase 2: Discovery
+**Goal:** `mcp_scope.py discover` prints a JSON inventory of all servers.
+- Scaffold tests and pytest config
+- Configured servers (`~/.claude.json`, project entries, `.mcp.json`)
+- Plugin servers (`enabledPlugins`, plugin `.mcp.json`)
+- Connectors (per MECHANICS.md) and the Chrome extension
+- Merge, dedupe, stable sort; edge cases (missing, empty, malformed files)
+
+**Deliverables:** `discover` subcommand with tests.
+
+## Phase 3: Measurement
+**Goal:** `measure` adds token cost per server.
+- `/context` parser (raises `ContextFormatError` on unknown format)
+- Schema-size estimator (chars/4, `~` marked)
+- Combiner preferring `/context`, falling back to estimate
+- Formatter (`12K`, `<1K`, `~3K`, `(?K)`)
+
+**Deliverables:** `measure` subcommand with tests. SKILL.md must measure before disabling.
+
+## Phase 4: Classification
+**Goal:** `classify` returns `ENABLE_PROJECT(reason)` or `ASK` per server.
+- Transcript-use signal (streams `~/.claude/projects/<encoded>/*.jsonl` for `mcp__<server>__*`)
+- Stack signal (marker table: vercel, stripe, cloudflare, ...)
+- Docs-mention signal
+- Always-on allowlist (`~/.claude/fix-mcp-scope.json`)
+- Precedence: allowlist > transcript > stack > docs
+
+**Deliverables:** `classify` subcommand with tests.
+
+## Phase 5: Apply, backup, undo
+**Goal:** safe, verified config writes.
+- Plan object and `--dry-run`
+- Timestamped backup with manifest before any write
+- Atomic per-source writers that preserve unrelated keys
+- Read-back verification (mismatch is reported as FAILED)
+- `undo` restoring byte-identical files
+- Guardrails (plugin uninstall needs explicit confirm; no writes outside manifest)
+
+**Deliverables:** `apply` and `undo` subcommands with tests.
+
+## Phase 6: SKILL.md and end-to-end
+**Goal:** the conversational skill.
+- Write `SKILL.md` and `help.md` (flags: `--help`, `--dry-run`, `--undo`, `--version`)
+- Install locally via symlink to `~/.claude/skills/fix-mcp-scope`
+- Dry run on a real project that uses Vercel/Stripe
+- Live apply on this project, verify, then undo and verify
+
+**Deliverables:** working skill; Keith signs off on output wording.
+
+## Phase 7: Release
+**Goal:** publish.
+- Find and add to the mackayi skills collection
+- Complete `README.md`, create `README.txt`
+- Version `0.1.0`, update `CHANGELOG.md`
+- Run `/git-release` (MIT, branch protection, tagged release)
+- Any CI: `pull_request` only, docs paths ignored, cached, concurrency set
+
+**Deliverables:** tagged GitHub release; skill in the collection.
+
+## Technology Stack
+
+- Skill: `SKILL.md` (Claude Code skill format)
+- Helper: Python 3, stdlib only, single script `skill/scripts/mcp_scope.py`
+- Tests: pytest with fixture HOME directories (never real config)
+- Release: `gh`, `/git-release`
+
+## Key Principles
+
+- **YAGNI:** only what the flow needs; no connecting out to servers, no GUI.
+- **DRY:** one inventory feeds measure, classify and apply; one marker table for stack detection.
+- **TDD:** failing test, minimal code, pass, commit. One commit per task.
+- Never touch real `~/.claude*` in tests; report only what read-back verification confirms.
+
+## Success Criteria
+
+- `python3 -m pytest -q` passes from a clean checkout.
+- `--dry-run` prints one line per server in the specified formats and changes nothing.
+- A full run lowers the `/context` MCP total and `/mcp` shows only intended servers.
+- `--undo` restores config byte-for-byte.
+- Released with tag, README.txt and collection entry.
+
+## Post-launch Maintenance
+
+- Re-verify `docs/MECHANICS.md` and the `/context` parser after each Claude Code release; they depend on internal formats.
+- Keep the stack marker table current as new MCP-backed services appear.
+- After `/git-release`, all changes go through pull requests; batch commits before pushing to limit Actions minutes.
+- Update `CHANGELOG.md` and the version with each change.
