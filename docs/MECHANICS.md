@@ -57,14 +57,13 @@ Other relevant top-level keys in the real `~/.claude.json` (VERIFIED present, me
 ## Consequences for the skill design
 
 1. **For connectors and plugin servers, "disabled" and "enabled" are one list.** The default is enabled everywhere, so "disable all, then enable what the project needs" becomes: add every server the project does not need to this project's `disabledMcpServers`, and leave the needed ones out of it.
-2. **Global, local and project scope collapse for connectors.** They have no per-connector global setting and no local scope, so `[g]lobal` and `[l]ocal` can only mean "leave enabled in this project". The skill must say so rather than pretend. (Open question for Keith, see below.)
+2. **Global, local and project scope collapse for connectors.** They have no per-connector global setting and no local scope, so `[g]lobal` and `[l]ocal` can only mean "leave enabled in this project". The skill must say so rather than pretend. **Decided (Keith, 2026-12-16):** the skill offers only the choices that exist per kind. Connectors and plugin servers get `[e]nable here`, `[d]isable here`, `[r]emove` (connectors: point to claude.ai; plugin servers: uninstall the whole plugin, after an explicit confirm). `[g]lobal` / `[l]ocal` / `[p]roject` are offered only for configured servers, where they really differ.
 3. **Plugin servers are finer-grained than plugins.** Disable the server through `disabledMcpServers`; only touch `enabledPlugins` for a whole-plugin change, because that also removes the plugin's skills and agents.
 4. **Writing `~/.claude.json` directly is not documented as supported.** `/mcp disable|enable <server>|all` is the documented path, but a skill cannot run a slash command. Apply (Phase 5) must either write the file itself with backup and read-back, or print the exact `/mcp` commands for Keith to run. Direct writes still need testing: does a running session pick up a hand-edit, or does it need a restart; and does Claude Code overwrite the file on exit.
 5. **Tokens:** `/context` per-server tokens are not documented. See the `/context` section below once a sample is captured.
 
 ## Open questions
 
-- Should `[g]lobal` / `[l]ocal` be kept for servers where they cannot differ (connectors), or should the skill only offer the choices that exist per kind?
 - User-scope key name and the Chrome default storage key: need a real example (`claude mcp add --scope user` on a throwaway server, then diff) before writing to them.
 - Do direct edits of `disabledMcpServers` apply live or only on restart?
 

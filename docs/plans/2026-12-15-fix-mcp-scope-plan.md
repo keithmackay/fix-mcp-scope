@@ -110,7 +110,7 @@ Safety note: `~/.claude.json` is also written by Claude Code itself; apply shoul
 ## Phase 6: SKILL.md and end-to-end
 **Goal:** the conversational skill.
 
-1. **SKILL.md** (frontmatter `name: fix-mcp-scope`, trigger description): Flow = discover -> measure -> classify -> print table -> ask `[g]lobal, [l]ocal, [d]isable, [r]emove?` for each `ASK` (batch via AskUserQuestion, up to 4 per call) -> write plan -> confirm -> apply -> print summary lines in Keith's exact formats -> remind that a new session/`/mcp` reload is needed for changes to take effect.
+1. **SKILL.md** (frontmatter `name: fix-mcp-scope`, trigger description): Flow = discover -> measure -> classify -> print table -> ask for each `ASK` only the choices that exist for that kind of server, per `docs/MECHANICS.md` (configured servers: `[g]lobal, [l]ocal, [d]isable, [r]emove`; connectors and plugin servers: `[e]nable here, [d]isable here, [r]emove`) (batch via AskUserQuestion, up to 4 per call) -> write plan -> confirm -> apply -> print summary lines in Keith's exact formats -> remind that a new session/`/mcp` reload is needed for changes to take effect.
 2. **Flags:** `--help` (shows `help.md`), `--dry-run`, `--undo`, `--version`.
 3. **Install locally** to `~/.claude/skills/fix-mcp-scope` (symlink to `skill/`) for manual testing.
 4. **Dry-run on this machine** against a real project that uses Vercel/Stripe; compare the table against Keith's expectations.
