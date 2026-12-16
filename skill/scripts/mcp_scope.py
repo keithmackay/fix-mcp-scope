@@ -18,6 +18,10 @@ class ContextNotFound(Exception):
     pass
 
 
+class ContextFormatError(Exception):
+    pass
+
+
 def _read_json(path):
     path = Path(path)
     if not path.exists():
@@ -258,6 +262,52 @@ def latest_context_output(transcript_dir):
         if found is not None:
             return found
     raise ContextNotFound(f"no /context output found in {transcript_dir}")
+
+
+AUTH_STUB_TOOLS = {"authenticate", "complete_authentication"}
+MCP_TABLE_HEADER = ["Tool", "Server", "Tokens"]
+
+
+def _parse_token_count(value):
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)(k?)", value)
+    if not match:
+        raise ContextFormatError(f"cannot read token count {value!r}")
+    number = float(match.group(1))
+    return round(number * 1000) if match.group(2) else int(number)
+
+
+def _mcp_table_rows(text):
+    lines = text.splitlines()
+    if "### MCP Tools" not in lines:
+        raise ContextFormatError("no '### MCP Tools' section in /context output")
+    rows = []
+    for line in lines[lines.index("### MCP Tools") + 1 :]:
+        if line.startswith("### "):
+            break
+        if line.startswith("|"):
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if not all(set(cell) <= {"-"} for cell in cells):
+                rows.append(cells)
+    if not rows or rows[0] != MCP_TABLE_HEADER:
+        raise ContextFormatError(f"unexpected MCP Tools table header; expected {MCP_TABLE_HEADER}")
+    return rows[1:]
+
+
+def parse_context(text):
+    servers = {}
+    for row in _mcp_table_rows(text):
+        if len(row) != 3:
+            raise ContextFormatError(f"unexpected MCP Tools table row: {row}")
+        tool, server, tokens = row
+        entry = servers.setdefault(server, {"tokens": 0, "tools": 0, "real_tools": 0})
+        entry["tokens"] += _parse_token_count(tokens)
+        entry["tools"] += 1
+        if tool.removeprefix(f"mcp__{server}__") not in AUTH_STUB_TOOLS:
+            entry["real_tools"] += 1
+    return {
+        server: {"tokens": entry["tokens"], "tools": entry["tools"], "needs_auth": entry["real_tools"] == 0}
+        for server, entry in servers.items()
+    }
 
 
 def project_context_output(home, project):
