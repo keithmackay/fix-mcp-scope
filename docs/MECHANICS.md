@@ -60,13 +60,38 @@ Other relevant top-level keys in the real `~/.claude.json` (VERIFIED present, me
 2. **Global, local and project scope collapse for connectors.** They have no per-connector global setting and no local scope, so `[g]lobal` and `[l]ocal` can only mean "leave enabled in this project". The skill must say so rather than pretend. **Decided (Keith, 2026-12-16):** the skill offers only the choices that exist per kind. Connectors and plugin servers get `[e]nable here`, `[d]isable here`, `[r]emove` (connectors: point to claude.ai; plugin servers: uninstall the whole plugin, after an explicit confirm). `[g]lobal` / `[l]ocal` / `[p]roject` are offered only for configured servers, where they really differ.
 3. **Plugin servers are finer-grained than plugins.** Disable the server through `disabledMcpServers`; only touch `enabledPlugins` for a whole-plugin change, because that also removes the plugin's skills and agents.
 4. **Writing `~/.claude.json` directly is not documented as supported.** `/mcp disable|enable <server>|all` is the documented path, but a skill cannot run a slash command. Apply (Phase 5) must either write the file itself with backup and read-back, or print the exact `/mcp` commands for Keith to run. Direct writes still need testing: does a running session pick up a hand-edit, or does it need a restart; and does Claude Code overwrite the file on exit.
-5. **Tokens:** `/context` per-server tokens are not documented. See the `/context` section below once a sample is captured.
+5. **Tokens:** `/context` per-server tokens are not in the docs but are present in the real output (see the `/context` section below), with caveats for unauthenticated and deferred servers.
 
 ## Open questions
 
 - User-scope key name and the Chrome default storage key: need a real example (`claude mcp add --scope user` on a throwaway server, then diff) before writing to them.
 - Do direct edits of `disabledMcpServers` apply live or only on restart?
 
-## `/context` sample
+## `/context` output (VERIFIED from a real capture, Claude Code 2.1.311)
 
-Pending: Keith to paste real `/context` output; the MCP section will be reduced to a synthetic fixture.
+`/context` does report tokens **per tool, per server**, in a markdown table. The docs do not describe this, so Phase 3's parser depends on an observed, undocumented format. Synthetic copy: `tests/fixtures/context_sample.md`.
+
+```
+### MCP Tools
+
+| Tool | Server | Tokens |
+|------|--------|--------|
+| mcp__claude_ai_Example_Mail__create_draft | claude_ai_Example_Mail | 2k |
+```
+
+Facts for the parser:
+
+- The section starts at `### MCP Tools` and ends at the next `### ` heading. Rows are `| tool | server | tokens |`.
+- Token values are rounded strings: `94`, `721`, `2k`, `7.1k`. Summing them gives an approximate per-server total (a `2k` can be 1.95k to 2.05k).
+- The `Server` column is the display name with every character outside `[A-Za-z0-9_-]` replaced by `_`: `claude.ai Claude Docs` -> `claude_ai_Claude_Docs`, `plugin:stripe:stripe` -> `plugin_stripe_stripe`, `claude-in-chrome` unchanged. Match config display names to `/context` servers by applying that same normalisation to the config name. Two servers can differ only by a suffix (`claude_ai_Example_Mail` vs `claude_ai_Example_Mail_1a2b3c4d`), so match whole names, never prefixes.
+- The terminal view of `/context` is a different, colour-coded rendering that lists tool names **without** tokens. Only the markdown form has the numbers.
+- The summary table has a line `MCP tools (deferred) | <n>k`. On the capture machine that was ~502k tokens (50%) of a 1m window, which dwarfs everything else. These tools are "loaded on-demand": session start carries only tool names plus the separate `MCP server instructions` line, so the per-server numbers are the **schema cost when tools are loaded**, not a guaranteed per-session cost. The skill's `(NK)` figures should be labelled accordingly rather than implying the whole amount is spent every session.
+- Servers that need auth show only two stub tools, `authenticate` and `complete_authentication` (~170 to 240 tokens each). Their real cost is unknown until they are authenticated, so the skill must show `(?K)` or "needs auth" for them, not the stub total. Seen for several connectors and the stripe/vercel plugin servers.
+- Servers that are disabled in the project do not appear at all, so measure **before** disabling. A server that is enabled in config but not yet reconnected into the live session is also missing (seen with the cloudflare plugin server right after re-enabling, even though `disabledMcpServers` was `[]`).
+- Servers listed in `claudeAiMcpEverConnected` can be absent from `/context` (not currently connected).
+
+**How the skill gets this output is unresolved.** Claude cannot run `/context` itself. Candidates, to settle in Phase 3: ask Keith to run `/context` first and read the latest `<local-command-stdout>` from the session JSONL; have Keith paste it; or test whether a non-interactive `claude -p "/context"` prints the same table.
+
+## Live vs config
+
+A config write is not a live reconnect. After a toggle through `/mcp`, tools disconnect and reconnect immediately. After a hand-edit of `~/.claude.json` the running session may keep its old state until Keith reconnects (`/mcp`) or restarts. Read-back verification (Phase 5) checks the config; the skill's final message must say a reconnect or restart is needed for the session to match.
