@@ -10,7 +10,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q --cov=mcp_scope --cov-branch --cov-report=term-missing
 ```
 
-Coverage does not trace the subprocess that `tests/integration/test_cli.py` starts, so `main()` shows as uncovered even though those tests run it.
+`.coveragerc` turns on subprocess tracing, and `tests/integration/test_cli.py` passes the `COVERAGE*` variables through, so the command-line paths count towards coverage.
 
 ## `discover`
 
@@ -52,3 +52,40 @@ Rules worth knowing:
 - The project entry is found by exact path, then case-insensitively; a project with no entry reports no project-level servers.
 
 Errors: a malformed or non-object core file (`~/.claude.json`, either `settings.json`, `settings.local.json`, `.mcp.json`, `installed_plugins.json`) stops discovery: exit status 2, message `error: <path>: ...` on stderr, nothing on stdout. An empty file counts as having no content. A malformed file inside one plugin skips that plugin and adds a warning.
+
+## `latest-context`
+
+```
+python3 skill/scripts/mcp_scope.py latest-context [--home HOME] [--project PROJECT]
+```
+
+Prints the most recent `/context` output found in the project's session transcripts (`~/.claude/projects/<project path with every non-alphanumeric character replaced by "-">/*.jsonl`, matched case-insensitively), exactly as recorded. Exit status 3 with `error: ...; run /context in a session for this project, then try again` if there is none.
+
+How it finds it: Claude Code records `/context` twice, as a `system` / `local_command` record in colour (no per-tool tokens) and as a `user` record whose text starts `## Context Usage` and contains the markdown `### MCP Tools` table. Only the second is used; the colour copy and the `api-request-blob` copy are ignored. Newest transcript file first, newest record within a file; unparseable lines are skipped. The encoding rule is verified for paths made of letters, digits, `-`, `.` and `/`; paths with `_`, spaces, `@` or `!` are unverified.
+
+## `measure`
+
+```
+python3 skill/scripts/mcp_scope.py measure [--home HOME] [--project PROJECT] [--context-file FILE] [--today YYYY-MM-DD]
+```
+
+Runs `discover`, reads `/context` output (from `--context-file` if given, otherwise from the transcript as `latest-context` does), and adds cost fields to each server. Output is the `discover` JSON plus a top-level `context` field (`transcript`, `file` or `none`). With no `/context` output at all it still succeeds, adds a warning, and uses last-known costs.
+
+Added to each server:
+
+| Field | Meaning |
+|-------|---------|
+| `tokens` | Integer token cost, or `null` if unknown |
+| `tokens_source` | `context` (measured now), `cache` (last-known) or `null` |
+| `measured` | Date of the measurement (`--today` for a fresh one), or `null` |
+| `needs_auth` | True if `/context` shows only the `authenticate` / `complete_authentication` stubs, or the cache says so |
+| `display` | Ready-to-print cost: `5K`, `<1K`, `9K, measured 2026-12-01`, `5K, measured 2026-12-01, needs auth`, `needs auth`, or `?K` |
+
+Rules worth knowing:
+
+- Servers in `/context` are matched by normalising the display name (every character outside `A-Za-z0-9_-` becomes `_`) and comparing whole names, so `claude.ai Example Mail` never borrows the cost of `claude.ai Example Mail 1a2b3c4d`.
+- Per-server cost is the sum of the rounded per-tool figures (`2k`, `7.1k`), so it is approximate.
+- The figure is the schema cost of the server's tools when they are loaded on demand, not a guaranteed per-session cost: a session carries only tool names until a server is used.
+- A server that needs auth shows only two stub tools; their total is not its real cost, so it is never recorded as one and never overwrites an earlier real measurement.
+- `/context` only lists servers that are enabled and connected, so measure before disabling anything. Servers it does not list fall back to the cache; with no history they show `?K`.
+- Every measurement is saved to `~/.claude/fix-mcp-scope-costs.json` (`{"version": 1, "servers": {name: {tokens, measured, needs_auth}}}`). A malformed cache is ignored with a warning and replaced on the next measurement. Output that is not recognisably a `/context` table gives a warning and falls back to the cache without touching it.

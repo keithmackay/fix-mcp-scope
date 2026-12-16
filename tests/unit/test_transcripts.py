@@ -53,6 +53,18 @@ def test_transcript_dir_is_matched_ignoring_case(tmp_path):
     assert found == expected
 
 
+def test_transcript_dir_ignores_other_projects_and_stray_files(tmp_path):
+    projects = tmp_path / ".claude" / "projects"
+    (projects / "-Users-jane-doe-Projects-other").mkdir(parents=True)
+    (projects / "stray.txt").write_text("not a directory")
+    expected = projects / "-Users-jane-doe-Projects-my-app"
+    expected.mkdir()
+
+    found = project_transcript_dir(home=tmp_path, project=Path("/Users/jane.doe/Projects/my-app"))
+
+    assert found == expected
+
+
 def test_transcript_dir_is_none_when_the_project_has_no_transcripts(tmp_path):
     (tmp_path / ".claude" / "projects").mkdir(parents=True)
 

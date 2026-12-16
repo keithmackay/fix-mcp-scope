@@ -1,6 +1,7 @@
 # ABOUTME: End-to-end tests that run mcp_scope.py as a subprocess, the way the skill invokes it.
 # ABOUTME: Uses fake homes only; HOME is pointed at tmp_path so the real ~/.claude* is never read.
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +12,10 @@ SCRIPT = Path(__file__).resolve().parents[2] / "skill" / "scripts" / "mcp_scope.
 
 
 def run_cli(*args, cwd=None, home=None):
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(home)} if home else {"PATH": "/usr/bin:/bin"}
+    env = {"PATH": "/usr/bin:/bin"}
+    if home:
+        env["HOME"] = str(home)
+    env.update({key: value for key, value in os.environ.items() if key.startswith(("COVERAGE", "COV_CORE"))})
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, cwd=cwd, env=env
     )
@@ -73,3 +77,72 @@ def test_latest_context_exits_with_status_3_and_says_to_run_context_when_none_ex
     assert completed.stdout == ""
     assert completed.stderr.startswith("error: ")
     assert "run /context" in completed.stderr
+
+
+def measure_home(tmp_path, write_json):
+    write_json(tmp_path / ".claude.json", {"claudeAiMcpEverConnected": ["claude.ai Example Mail"]})
+    return tmp_path
+
+
+def measured_names(output):
+    return {server["name"]: server for server in json.loads(output)["servers"]}
+
+
+def test_measure_reads_context_from_the_transcript_and_records_costs(tmp_path, write_json, context_sample):
+    home = measure_home(tmp_path, write_json)
+    write_context_transcript(home, "-Users-example-Projects-demo", context_sample)
+
+    completed = run_cli(
+        "measure", "--home", str(home), "--project", "/Users/example/Projects/demo", "--today", "2026-12-16"
+    )
+
+    assert completed.returncode == 0
+    result = json.loads(completed.stdout)
+    assert result["context"] == "transcript"
+    assert measured_names(completed.stdout)["claude.ai Example Mail"]["display"] == "5K"
+    assert (home / ".claude" / "fix-mcp-scope-costs.json").exists()
+
+
+def test_measure_can_read_pasted_context_from_a_file(tmp_path, write_json, context_sample):
+    home = measure_home(tmp_path, write_json)
+    pasted = tmp_path / "pasted.txt"
+    pasted.write_text(context_sample)
+
+    completed = run_cli(
+        "measure",
+        "--home", str(home),
+        "--project", "/Users/example/Projects/demo",
+        "--context-file", str(pasted),
+        "--today", "2026-12-16",
+    )
+
+    assert json.loads(completed.stdout)["context"] == "file"
+    assert measured_names(completed.stdout)["claude.ai Example Mail"]["display"] == "5K"
+
+
+def test_measure_without_any_context_output_warns_and_uses_last_known_costs(tmp_path, write_json):
+    home = measure_home(tmp_path, write_json)
+
+    completed = run_cli(
+        "measure", "--home", str(home), "--project", "/Users/example/Projects/demo", "--today", "2026-12-16"
+    )
+
+    assert completed.returncode == 0
+    result = json.loads(completed.stdout)
+    assert result["context"] == "none"
+    assert any("no /context output available" in warning for warning in result["warnings"])
+    assert measured_names(completed.stdout)["claude.ai Example Mail"]["display"] == "?K"
+    assert not (home / ".claude" / "fix-mcp-scope-costs.json").exists()
+
+
+def test_measure_exits_with_status_2_when_the_context_file_cannot_be_read(tmp_path, write_json):
+    home = measure_home(tmp_path, write_json)
+    missing = tmp_path / "missing.txt"
+
+    completed = run_cli(
+        "measure", "--home", str(home), "--project", "/Users/example/Projects/demo", "--context-file", str(missing)
+    )
+
+    assert completed.returncode == 2
+    assert completed.stdout == ""
+    assert str(missing) in completed.stderr

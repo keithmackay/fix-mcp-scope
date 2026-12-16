@@ -1,6 +1,7 @@
 # ABOUTME: Helper for the fix-mcp-scope skill: finds MCP servers and their per-project state.
 # ABOUTME: Stdlib only; every function takes explicit home/project paths so tests never touch real config.
 import argparse
+import datetime
 import json
 import re
 import sys
@@ -397,6 +398,29 @@ def project_context_output(home, project):
     return latest_context_output(transcript_dir)
 
 
+def _read_context_file(path):
+    try:
+        return Path(path).read_text()
+    except OSError as error:
+        raise ConfigError(f"{path}: cannot read file ({error.strerror})") from error
+
+
+def measure_project(home, project, today, context_file=None):
+    inventory = discover(home=home, project=project)
+    context_text = None
+    origin = "none"
+    if context_file is not None:
+        context_text = _read_context_file(context_file)
+        origin = "file"
+    else:
+        try:
+            context_text = project_context_output(home, project)
+            origin = "transcript"
+        except ContextNotFound as error:
+            inventory["warnings"].append(f"no /context output available ({error}); costs are last-known values")
+    return {**measure_inventory(inventory, home, today, context_text), "context": origin}
+
+
 def _add_project_arguments(parser):
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--project", type=Path, default=Path.cwd())
@@ -411,10 +435,17 @@ def main(argv=None):
         "latest-context", help="print the latest /context output from the project's session transcripts"
     )
     _add_project_arguments(context_parser)
+    measure_parser = subcommands.add_parser("measure", help="discover servers and attach their token costs")
+    _add_project_arguments(measure_parser)
+    measure_parser.add_argument("--context-file", type=Path, help="read /context output from this file")
+    measure_parser.add_argument("--today", default=datetime.date.today().isoformat(), help="date recorded as measured")
     args = parser.parse_args(argv)
     try:
         if args.command == "discover":
             print(json.dumps(discover(home=args.home, project=args.project), indent=2))
+        elif args.command == "measure":
+            result = measure_project(args.home, args.project, args.today, args.context_file)
+            print(json.dumps(result, indent=2))
         else:
             sys.stdout.write(project_context_output(args.home, args.project))
     except ConfigError as error:
