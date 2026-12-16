@@ -2,6 +2,7 @@
 # ABOUTME: Stdlib only; every function takes explicit home/project paths so tests never touch real config.
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -10,6 +11,10 @@ SOURCE_ORDER = ("configured", "plugin", "connector", "chrome")
 
 
 class ConfigError(Exception):
+    pass
+
+
+class ContextNotFound(Exception):
     pass
 
 
@@ -205,19 +210,89 @@ def discover(home, project):
     }
 
 
+CONTEXT_HEADING = "## Context Usage"
+
+
+def _encode_project_path(project):
+    return re.sub(r"[^A-Za-z0-9]", "-", str(project))
+
+
+def project_transcript_dir(home, project):
+    projects_dir = Path(home) / ".claude" / "projects"
+    if not projects_dir.is_dir():
+        return None
+    wanted = _encode_project_path(project).lower()
+    for candidate in projects_dir.iterdir():
+        if candidate.is_dir() and candidate.name.lower() == wanted:
+            return candidate
+    return None
+
+
+def _user_text(record):
+    if record.get("type") != "user":
+        return ""
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return content if isinstance(content, str) else ""
+
+
+def _context_output_in(transcript):
+    found = None
+    with open(transcript) as lines:
+        for line in lines:
+            if CONTEXT_HEADING not in line:
+                continue
+            try:
+                text = _user_text(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+            if text.startswith(CONTEXT_HEADING) and "### MCP Tools" in text:
+                found = text
+    return found
+
+
+def latest_context_output(transcript_dir):
+    transcripts = sorted(Path(transcript_dir).glob("*.jsonl"), key=lambda path: path.stat().st_mtime, reverse=True)
+    for transcript in transcripts:
+        found = _context_output_in(transcript)
+        if found is not None:
+            return found
+    raise ContextNotFound(f"no /context output found in {transcript_dir}")
+
+
+def project_context_output(home, project):
+    transcript_dir = project_transcript_dir(home, project)
+    if transcript_dir is None:
+        raise ContextNotFound(f"no session transcripts found for {project}")
+    return latest_context_output(transcript_dir)
+
+
+def _add_project_arguments(parser):
+    parser.add_argument("--home", type=Path, default=Path.home())
+    parser.add_argument("--project", type=Path, default=Path.cwd())
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="mcp_scope")
     subcommands = parser.add_subparsers(dest="command", required=True)
     discover_parser = subcommands.add_parser("discover", help="list every MCP server and its state for a project")
-    discover_parser.add_argument("--home", type=Path, default=Path.home())
-    discover_parser.add_argument("--project", type=Path, default=Path.cwd())
+    _add_project_arguments(discover_parser)
+    context_parser = subcommands.add_parser(
+        "latest-context", help="print the latest /context output from the project's session transcripts"
+    )
+    _add_project_arguments(context_parser)
     args = parser.parse_args(argv)
     try:
-        inventory = discover(home=args.home, project=args.project)
+        if args.command == "discover":
+            print(json.dumps(discover(home=args.home, project=args.project), indent=2))
+        else:
+            sys.stdout.write(project_context_output(args.home, args.project))
     except ConfigError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(inventory, indent=2))
+    except ContextNotFound as error:
+        print(f"error: {error}; run /context in a session for this project, then try again", file=sys.stderr)
+        return 3
     return 0
 
 

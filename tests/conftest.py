@@ -12,6 +12,11 @@ def fixture_home():
 
 
 @pytest.fixture
+def context_sample():
+    return (Path(__file__).parent / "fixtures" / "context_sample.md").read_text()
+
+
+@pytest.fixture
 def write_json():
     def write(path, data):
         path = Path(path)

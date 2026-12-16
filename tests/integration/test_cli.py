@@ -48,3 +48,28 @@ def test_discover_exits_with_status_2_and_names_the_file_when_config_is_malforme
     assert completed.stdout == ""
     assert completed.stderr.startswith("error: ")
     assert str(tmp_path / ".claude.json") in completed.stderr
+
+
+def write_context_transcript(home, project_dir_name, text):
+    transcript = home / ".claude" / "projects" / project_dir_name / "session.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
+
+
+def test_latest_context_prints_the_most_recent_output_for_the_project(tmp_path, context_sample):
+    write_context_transcript(tmp_path, "-Users-example-Projects-demo", context_sample)
+
+    completed = run_cli("latest-context", "--home", str(tmp_path), "--project", "/Users/example/Projects/demo")
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    assert completed.stdout == context_sample
+
+
+def test_latest_context_exits_with_status_3_and_says_to_run_context_when_none_exists(tmp_path):
+    completed = run_cli("latest-context", "--home", str(tmp_path), "--project", "/Users/example/Projects/demo")
+
+    assert completed.returncode == 3
+    assert completed.stdout == ""
+    assert completed.stderr.startswith("error: ")
+    assert "run /context" in completed.stderr
