@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -455,10 +456,19 @@ STACK_MARKERS = (
     },
 )
 PACKAGE_JSON_DEPENDENCY_SECTIONS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+STACK_SCAN_DEPTH = 3
+SKIPPED_DIRECTORIES = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".turbo", ".worktrees"}
 
 
-def _package_json_dependencies(project, warnings):
-    path = Path(project) / "package.json"
+def _scan_project(project):
+    root = Path(project)
+    for current, directories, files in os.walk(root):
+        depth = len(Path(current).relative_to(root).parts)
+        yield Path(current), set(directories) | set(files), files
+        directories[:] = [name for name in directories if name not in SKIPPED_DIRECTORIES] if depth < STACK_SCAN_DEPTH else []
+
+
+def _package_json_dependencies(path, warnings):
     try:
         data = _read_json(path)
     except ConfigError as error:
@@ -471,10 +481,8 @@ def _package_json_dependencies(project, warnings):
     return names
 
 
-def _python_dependency_text(project):
-    project = Path(project)
-    files = [project / "pyproject.toml", *sorted(project.glob("requirements*.txt"))]
-    return "\n".join(file.read_text(errors="replace") for file in files if file.is_file())
+def _is_python_dependency_file(name):
+    return name == "pyproject.toml" or (name.startswith("requirements") and name.endswith(".txt"))
 
 
 def _has_dependency(dependency, package_names, python_text):
@@ -487,11 +495,18 @@ def _has_dependency(dependency, package_names, python_text):
 
 def stack_servers(project):
     warnings = []
-    package_names = _package_json_dependencies(project, warnings)
-    python_text = _python_dependency_text(project)
+    entry_names = set()
+    package_names = set()
+    python_texts = []
+    for directory, entries, files in _scan_project(project):
+        entry_names |= entries
+        if "package.json" in files:
+            package_names |= _package_json_dependencies(directory / "package.json", warnings)
+        python_texts += [(directory / name).read_text(errors="replace") for name in files if _is_python_dependency_file(name)]
+    python_text = "\n".join(python_texts)
     servers = set()
     for marker in STACK_MARKERS:
-        has_file = any((Path(project) / name).exists() for name in marker["files"])
+        has_file = any(name in entry_names for name in marker["files"])
         if has_file or any(_has_dependency(name, package_names, python_text) for name in marker["dependencies"]):
             servers.update(marker["servers"])
     return servers, warnings

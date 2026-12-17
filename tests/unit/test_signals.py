@@ -295,3 +295,58 @@ def test_a_configured_server_is_found_by_its_plain_name(tmp_path):
 
 def test_a_project_without_docs_has_no_mentions(tmp_path):
     assert docs_mentions(tmp_path / "missing", [CONNECTOR_VERCEL]) == set()
+
+
+def test_a_marker_file_in_a_monorepo_package_is_found(tmp_path):
+    project = project_with(tmp_path, {"apps/server/wrangler.jsonc": "{}", "package.json": '{"name": "root"}'})
+
+    assert stack_servers(project)[0] == CLOUDFLARE
+
+
+def test_a_nested_marker_directory_is_found(tmp_path):
+    project = project_with(tmp_path, {"apps/web/.vercel/project.json": "{}"})
+
+    assert stack_servers(project)[0] == VERCEL
+
+
+def test_dependencies_in_a_nested_package_json_are_found(tmp_path):
+    project = project_with(tmp_path, {"package.json": "{}", "packages/web/package.json": '{"dependencies": {"stripe": "1"}}'})
+
+    assert stack_servers(project)[0] == STRIPE
+
+
+def test_dependencies_in_a_nested_python_requirements_file_are_found(tmp_path):
+    project = project_with(tmp_path, {"services/api/requirements.txt": "stripe==9\n"})
+
+    assert stack_servers(project)[0] == STRIPE
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        "node_modules/some-package/wrangler.toml",
+        ".git/hooks/wrangler.toml",
+        ".venv/lib/wrangler.toml",
+        ".worktrees/branch/wrangler.toml",
+        "dist/wrangler.toml",
+    ],
+)
+def test_vendored_and_generated_directories_are_not_searched(tmp_path, marker):
+    assert stack_servers(project_with(tmp_path, {marker: ""}))[0] == set()
+
+
+def test_markers_up_to_three_directories_deep_count_but_deeper_ones_do_not(tmp_path):
+    assert stack_servers(project_with(tmp_path, {"a/b/c/wrangler.toml": ""}))[0] == CLOUDFLARE
+    deeper = tmp_path / "other"
+    deeper.mkdir()
+    assert stack_servers(project_with(deeper, {"a/b/c/d/wrangler.toml": ""}))[0] == set()
+
+
+def test_an_unreadable_nested_package_json_warns_with_its_path(tmp_path):
+    project = project_with(tmp_path, {"apps/web/package.json": "{not json", "vercel.json": "{}"})
+
+    servers, warnings = stack_servers(project)
+
+    assert servers == VERCEL
+    assert len(warnings) == 1
+    assert str(project / "apps" / "web" / "package.json") in warnings[0]
