@@ -35,6 +35,13 @@ def test_the_cache_file_carries_a_format_version(tmp_path):
     assert json.loads(cache_file(tmp_path).read_text())["version"] == 1
 
 
+def test_the_cache_file_is_private_to_the_user(tmp_path):
+    record_costs(tmp_path, {"s": real(1)}, today="2026-12-16")
+    record_costs(tmp_path, {"s": real(2)}, today="2026-12-17")
+
+    assert cache_file(tmp_path).stat().st_mode & 0o777 == 0o600
+
+
 def test_a_newer_real_measurement_replaces_the_older_one(tmp_path):
     record_costs(tmp_path, {"s": real(1000)}, today="2026-12-01")
     record_costs(tmp_path, {"s": real(2000)}, today="2026-12-16")

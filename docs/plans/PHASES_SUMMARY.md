@@ -8,7 +8,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 |-------|-------|--------|
 | 1 | Spike: verify toggle mechanics | ✅ Complete |
 | 2 | Discovery | ✅ Complete |
-| 3 | Measurement | 🟨 In Progress |
+| 3 | Measurement | ✅ Complete |
 | 4 | Classification | 🔲 Not Started |
 | 5 | Apply, backup, undo | 🔲 Not Started |
 | 6 | SKILL.md and end-to-end | 🔲 Not Started |

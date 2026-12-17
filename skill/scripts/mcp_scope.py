@@ -337,6 +337,7 @@ def record_costs(home, observations, today):
     path = _cost_cache_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"version": COST_CACHE_VERSION, "servers": servers}, indent=2) + "\n")
+    path.chmod(0o600)
 
 
 def format_token_count(tokens):
