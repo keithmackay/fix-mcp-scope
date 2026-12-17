@@ -437,6 +437,66 @@ def mcp_usage(transcript_dir):
     return last_used
 
 
+STACK_MARKERS = (
+    {
+        "servers": ("claude.ai Vercel", "plugin:vercel:vercel"),
+        "files": ("vercel.json", "vercel.ts", ".vercel"),
+        "dependencies": ("vercel", "@vercel/"),
+    },
+    {
+        "servers": ("plugin:stripe:stripe",),
+        "files": (),
+        "dependencies": ("stripe", "@stripe/"),
+    },
+    {
+        "servers": ("claude.ai Cloudflare Developer Platform", "plugin:cloudflare:cloudflare"),
+        "files": ("wrangler.toml", "wrangler.json", "wrangler.jsonc"),
+        "dependencies": ("wrangler", "@cloudflare/"),
+    },
+)
+PACKAGE_JSON_DEPENDENCY_SECTIONS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+
+
+def _package_json_dependencies(project, warnings):
+    path = Path(project) / "package.json"
+    try:
+        data = _read_json(path)
+    except ConfigError as error:
+        warnings.append(f"could not read package.json for stack detection: {error}")
+        return set()
+    names = set()
+    for section in PACKAGE_JSON_DEPENDENCY_SECTIONS:
+        if isinstance(data.get(section), dict):
+            names.update(data[section])
+    return names
+
+
+def _python_dependency_text(project):
+    project = Path(project)
+    files = [project / "pyproject.toml", *sorted(project.glob("requirements*.txt"))]
+    return "\n".join(file.read_text(errors="replace") for file in files if file.is_file())
+
+
+def _has_dependency(dependency, package_names, python_text):
+    if dependency.endswith("/"):
+        return any(name.startswith(dependency) for name in package_names)
+    if dependency in package_names:
+        return True
+    return re.search(rf"(?<![\w-]){re.escape(dependency)}(?![\w-])", python_text, re.IGNORECASE) is not None
+
+
+def stack_servers(project):
+    warnings = []
+    package_names = _package_json_dependencies(project, warnings)
+    python_text = _python_dependency_text(project)
+    servers = set()
+    for marker in STACK_MARKERS:
+        has_file = any((Path(project) / name).exists() for name in marker["files"])
+        if has_file or any(_has_dependency(name, package_names, python_text) for name in marker["dependencies"]):
+            servers.update(marker["servers"])
+    return servers, warnings
+
+
 def project_context_output(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:

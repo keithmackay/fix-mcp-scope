@@ -3,7 +3,7 @@
 import pytest
 
 from helpers import tool_call_record, user_record, write_transcript
-from mcp_scope import ConfigError, load_always_enabled, mcp_usage
+from mcp_scope import ConfigError, load_always_enabled, mcp_usage, stack_servers
 
 
 def test_a_missing_allowlist_file_means_no_servers_are_always_enabled(tmp_path):
@@ -156,3 +156,82 @@ def test_an_mcp_call_beside_a_built_in_tool_call_in_one_record_is_found(tmp_path
     write_transcript(tmp_path / "s.jsonl", [record])
 
     assert mcp_usage(tmp_path) == {"a": "2026-12-10"}
+
+
+VERCEL = {"claude.ai Vercel", "plugin:vercel:vercel"}
+STRIPE = {"plugin:stripe:stripe"}
+CLOUDFLARE = {"claude.ai Cloudflare Developer Platform", "plugin:cloudflare:cloudflare"}
+
+
+def project_with(tmp_path, files):
+    project = tmp_path / "proj"
+    project.mkdir()
+    for name, content in files.items():
+        target = project / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    return project
+
+
+def test_a_project_with_no_markers_has_no_stack_servers(tmp_path):
+    assert stack_servers(project_with(tmp_path, {"README.md": "hello"})) == (set(), [])
+
+
+def test_a_project_directory_that_does_not_exist_has_no_stack_servers(tmp_path):
+    assert stack_servers(tmp_path / "missing") == (set(), [])
+
+
+@pytest.mark.parametrize("marker", ["vercel.json", "vercel.ts", ".vercel/project.json"])
+def test_vercel_marker_files_point_to_the_vercel_servers(tmp_path, marker):
+    assert stack_servers(project_with(tmp_path, {marker: "{}"}))[0] == VERCEL
+
+
+@pytest.mark.parametrize("marker", ["wrangler.toml", "wrangler.json", "wrangler.jsonc"])
+def test_wrangler_config_points_to_the_cloudflare_servers(tmp_path, marker):
+    assert stack_servers(project_with(tmp_path, {marker: ""}))[0] == CLOUDFLARE
+
+
+@pytest.mark.parametrize(
+    "package_json, expected",
+    [
+        ('{"dependencies": {"@vercel/functions": "^3"}}', VERCEL),
+        ('{"devDependencies": {"vercel": "^50"}}', VERCEL),
+        ('{"dependencies": {"stripe": "^17"}}', STRIPE),
+        ('{"dependencies": {"@stripe/stripe-js": "^5"}}', STRIPE),
+        ('{"devDependencies": {"wrangler": "^4"}}', CLOUDFLARE),
+        ('{"devDependencies": {"@cloudflare/workers-types": "^4"}}', CLOUDFLARE),
+        ('{"dependencies": {"stripe-mock": "^1", "left-pad": "^1"}}', set()),
+    ],
+)
+def test_package_json_dependencies_point_to_servers_by_whole_package_name(tmp_path, package_json, expected):
+    assert stack_servers(project_with(tmp_path, {"package.json": package_json}))[0] == expected
+
+
+@pytest.mark.parametrize(
+    "file_name, content, expected",
+    [
+        ("requirements.txt", "requests\nstripe==9.0.0\n", STRIPE),
+        ("requirements-dev.txt", "Stripe>=9\n", STRIPE),
+        ("pyproject.toml", '[project]\ndependencies = ["stripe>=9"]\n', STRIPE),
+        ("requirements.txt", "stripe-mock==1\nmy_stripe_helper\n", set()),
+    ],
+)
+def test_python_dependency_files_point_to_servers_by_whole_package_name(tmp_path, file_name, content, expected):
+    assert stack_servers(project_with(tmp_path, {file_name: content}))[0] == expected
+
+
+def test_several_technologies_in_one_project_combine(tmp_path):
+    project = project_with(tmp_path, {"vercel.json": "{}", "package.json": '{"dependencies": {"stripe": "1"}}'})
+
+    assert stack_servers(project)[0] == VERCEL | STRIPE
+
+
+def test_an_unreadable_package_json_warns_but_other_markers_still_count(tmp_path):
+    project = project_with(tmp_path, {"package.json": "{not json", "vercel.json": "{}"})
+
+    servers, warnings = stack_servers(project)
+
+    assert servers == VERCEL
+    assert len(warnings) == 1
+    assert warnings[0].startswith("could not read package.json for stack detection: ")
+    assert str(project / "package.json") in warnings[0]
