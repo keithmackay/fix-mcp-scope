@@ -148,3 +148,11 @@ def test_an_assistant_record_with_plain_text_content_is_not_a_call(tmp_path):
     write_transcript(tmp_path / "s.jsonl", [record])
 
     assert mcp_usage(tmp_path) == {}
+
+
+def test_an_mcp_call_beside_a_built_in_tool_call_in_one_record_is_found(tmp_path):
+    record = tool_call_record("Bash", "2026-12-10T00:00:00.000Z")
+    record["message"]["content"].append({"type": "tool_use", "id": "t2", "name": "mcp__a__x", "input": {}})
+    write_transcript(tmp_path / "s.jsonl", [record])
+
+    assert mcp_usage(tmp_path) == {"a": "2026-12-10"}
