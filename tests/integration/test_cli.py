@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from helpers import tool_call_record, user_record, write_transcript
 from mcp_scope import discover
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skill" / "scripts" / "mcp_scope.py"
@@ -146,3 +147,40 @@ def test_measure_exits_with_status_2_when_the_context_file_cannot_be_read(tmp_pa
     assert completed.returncode == 2
     assert completed.stdout == ""
     assert str(missing) in completed.stderr
+
+
+def test_classify_gives_each_server_a_decision_a_reason_and_a_cost(tmp_path, write_json, context_sample):
+    write_json(
+        tmp_path / ".claude.json",
+        {"claudeAiMcpEverConnected": ["claude.ai Example Mail", "claude.ai Example Chat"]},
+    )
+    write_transcript(
+        tmp_path / ".claude" / "projects" / "-Users-example-Projects-demo" / "session.jsonl",
+        [tool_call_record("mcp__claude_ai_Example_Mail__reply", "2026-12-10T09:00:00.000Z"), user_record(context_sample)],
+    )
+
+    completed = run_cli(
+        "classify", "--home", str(tmp_path), "--project", "/Users/example/Projects/demo", "--today", "2026-12-16"
+    )
+
+    assert completed.returncode == 0
+    result = json.loads(completed.stdout)
+    servers = {server["name"]: server for server in result["servers"]}
+    assert result["context"] == "transcript"
+    assert servers["claude.ai Example Mail"]["decision"] == "ENABLE_PROJECT"
+    assert servers["claude.ai Example Mail"]["reason"] == "actively used in the past (last used 2026-12-10)"
+    assert servers["claude.ai Example Mail"]["display"] == "5K"
+    assert servers["claude.ai Example Chat"]["decision"] == "ASK"
+    assert servers["claude.ai Example Chat"]["display"] == "5K"
+
+
+def test_classify_exits_with_status_2_and_names_a_malformed_allowlist(tmp_path):
+    allowlist = tmp_path / ".claude" / "fix-mcp-scope.json"
+    allowlist.parent.mkdir(parents=True)
+    allowlist.write_text("{not json")
+
+    completed = run_cli("classify", "--home", str(tmp_path), "--project", "/Users/example/Projects/demo")
+
+    assert completed.returncode == 2
+    assert completed.stdout == ""
+    assert str(allowlist) in completed.stderr

@@ -89,3 +89,26 @@ Rules worth knowing:
 - A server that needs auth shows only two stub tools; their total is not its real cost, so it is never recorded as one and never overwrites an earlier real measurement.
 - `/context` only lists servers that are enabled and connected, so measure before disabling anything. Servers it does not list fall back to the cache; with no history they show `?K`.
 - Every measurement is saved to `~/.claude/fix-mcp-scope-costs.json` (`{"version": 1, "servers": {name: {tokens, measured, needs_auth}}}`). A malformed cache is ignored with a warning and replaced on the next measurement. Output that is not recognisably a `/context` table gives a warning and falls back to the cache without touching it.
+
+## `classify`
+
+```
+python3 skill/scripts/mcp_scope.py classify [--home HOME] [--project PROJECT] [--context-file FILE] [--today YYYY-MM-DD]
+```
+
+Runs `measure` (and so `discover`) and then decides what to do with each server. Output is the `measure` JSON with these fields added to every server:
+
+| Field | Meaning |
+|-------|---------|
+| `decision` | `ENABLE_PROJECT` (leave enabled for this project), `ASK` (the skill should ask) or `REPORT_ONLY` (cannot be changed by this skill) |
+| `reason` | Why, for `ENABLE_PROJECT` and `REPORT_ONLY`; `null` for `ASK` |
+| `hints` | Context for the question: `["referenced in project docs"]` or empty |
+
+Signals, strongest first; the first match supplies the reason:
+
+1. **Always-enabled list**: `~/.claude/fix-mcp-scope.json`, `{"always_enabled": ["claude.ai Slack", "playwright"]}` (exact display names). Missing file or key means none. A malformed file, or `always_enabled` that is not a list of strings, stops with `error: <path>: ...` (exit 2). Reason `on always-enabled list`.
+2. **Transcript use**: a real tool call (an `assistant` record with a `tool_use` block named `mcp__<server>__<tool>`) anywhere in the project's transcripts, including nested subagent transcripts. Tool names that only appear in text, prompts, tool listings or `/context` dumps never count. Use at any time in the past counts, and the reason carries the last-used date (UTC): `actively used in the past (last used 2026-09-14)`, or without the date if the call has no timestamp. Server names are compared whole after normalisation, so a longer name never inherits a shorter one's use.
+3. **Stack**: marker files and dependency names from a small table in the script: `vercel.json`, `vercel.ts`, `.vercel`, `vercel` or `@vercel/*` -> the Vercel connector and plugin server; `stripe` or `@stripe/*` -> the Stripe plugin server; `wrangler.*`, `wrangler` or `@cloudflare/*` -> the Cloudflare connector and plugin server. Dependencies are read from `package.json`, `requirements*.txt` and `pyproject.toml`, matched as whole package names (`stripe-mock` is not `stripe`). An unreadable `package.json` adds a warning and is skipped. Reason `tech included in stack`.
+4. **Docs mention** (hint only): a whole-word, case-insensitive match of the server's name (the connector name without `claude.ai `, or the plugin and server names) in `CLAUDE.md`, `README.md` or `docs/plans/*.md`. It never enables anything, because docs often name servers as examples; it only adds the hint to the question.
+
+No signal means `ASK`. A server with `manageable: false` (the Chrome extension) is `REPORT_ONLY` whatever the signals say.

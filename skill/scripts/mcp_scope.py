@@ -579,9 +579,19 @@ def measure_project(home, project, today, context_file=None):
     return {**measure_inventory(inventory, home, today, context_text), "context": origin}
 
 
+def classify_project(home, project, today, context_file=None):
+    return classify_inventory(measure_project(home, project, today, context_file), home, project)
+
+
 def _add_project_arguments(parser):
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--project", type=Path, default=Path.cwd())
+
+
+def _add_measure_arguments(parser):
+    _add_project_arguments(parser)
+    parser.add_argument("--context-file", type=Path, help="read /context output from this file")
+    parser.add_argument("--today", default=datetime.date.today().isoformat(), help="date recorded as measured")
 
 
 def main(argv=None):
@@ -594,15 +604,20 @@ def main(argv=None):
     )
     _add_project_arguments(context_parser)
     measure_parser = subcommands.add_parser("measure", help="discover servers and attach their token costs")
-    _add_project_arguments(measure_parser)
-    measure_parser.add_argument("--context-file", type=Path, help="read /context output from this file")
-    measure_parser.add_argument("--today", default=datetime.date.today().isoformat(), help="date recorded as measured")
+    _add_measure_arguments(measure_parser)
+    classify_parser = subcommands.add_parser(
+        "classify", help="measure servers and decide which to enable for the project and which to ask about"
+    )
+    _add_measure_arguments(classify_parser)
     args = parser.parse_args(argv)
     try:
         if args.command == "discover":
             print(json.dumps(discover(home=args.home, project=args.project), indent=2))
         elif args.command == "measure":
             result = measure_project(args.home, args.project, args.today, args.context_file)
+            print(json.dumps(result, indent=2))
+        elif args.command == "classify":
+            result = classify_project(args.home, args.project, args.today, args.context_file)
             print(json.dumps(result, indent=2))
         else:
             sys.stdout.write(project_context_output(args.home, args.project))
