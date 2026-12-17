@@ -1,16 +1,11 @@
 # ABOUTME: Tests for finding a project's session transcripts and the latest /context output inside them.
 # ABOUTME: Transcript records mirror the structure Claude Code writes; all data is synthetic.
-import json
-import os
 from pathlib import Path
 
 import pytest
 
+from helpers import user_record, write_transcript
 from mcp_scope import ContextNotFound, latest_context_output, project_transcript_dir
-
-
-def user_record(text):
-    return {"type": "user", "message": {"role": "user", "content": text}}
 
 
 def ansi_record():
@@ -24,15 +19,6 @@ def ansi_record():
 
 def blob_record(text):
     return {"type": "api-request-blob", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
-
-
-def write_transcript(path, records, mtime=None, extra_lines=()):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = [json.dumps(record) for record in records] + list(extra_lines)
-    path.write_text("\n".join(lines) + "\n")
-    if mtime is not None:
-        os.utime(path, (mtime, mtime))
-    return path
 
 
 def test_transcript_dir_is_the_project_path_with_non_alphanumerics_replaced_by_dashes(tmp_path):

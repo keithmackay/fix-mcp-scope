@@ -403,6 +403,40 @@ def load_always_enabled(home):
     return set(names)
 
 
+def _called_servers(record):
+    if record.get("type") != "assistant":
+        return []
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return []
+    servers = []
+    for block in content:
+        name = block.get("name") if isinstance(block, dict) and block.get("type") == "tool_use" else None
+        if isinstance(name, str) and name.startswith("mcp__"):
+            servers.append(name[len("mcp__") :].split("__", 1)[0])
+    return servers
+
+
+def mcp_usage(transcript_dir):
+    last_used = {}
+    if transcript_dir is None:
+        return last_used
+    for transcript in Path(transcript_dir).rglob("*.jsonl"):
+        with open(transcript) as lines:
+            for line in lines:
+                if '"mcp__' not in line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                date = str(record.get("timestamp") or "")[:10] or None
+                for server in _called_servers(record):
+                    last_used[server] = max(filter(None, [last_used.get(server), date]), default=None)
+    return last_used
+
+
 def project_context_output(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:
