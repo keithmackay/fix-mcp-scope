@@ -110,3 +110,11 @@ A config write is not a live reconnect. After a toggle through `/mcp`, tools dis
 - **Cost is concentrated.** On this machine the Vercel connector alone is about half of all MCP schema weight, and the other largest are Canva, Slack, the four Gmail connectors (about 30k each) and the Chrome extension. These are schema costs loaded on demand, not per-session costs.
 - **Transcript directory names.** Every non-alphanumeric character in the project path becomes `-`, and Claude Code's own `~/.claude.json` can hold a differently-cased spelling of the same path, so matching is case-insensitive (27 of 195 project entries only matched that way). Paths containing `_`, spaces, `@` or `!` had no transcript directory to check against, so the rule is unverified for them.
 - **Four servers showed only auth stubs** (two connectors and two plugin servers), so their real cost is unknown until they are authenticated.
+
+## Findings from the Phase 4 real runs (2026-12-17)
+
+- **Transcripts contain `mcp__` strings that are not calls.** A real project with ~92 MB of transcripts had 30 records containing `"mcp__`, all `attachment` or `api-request-blob` records, and no `tool_use` calls at all. Counting only `assistant` records with `tool_use` blocks gave the correct "never used" answer; a text search would have enabled servers that were never called. Subagent transcripts live in `<session>/subagents/*.jsonl` and are included.
+- **Docs mentions are mostly examples.** On this repo, whose docs name servers only as examples, seven servers (Canva, Gmail, Drive, Slack, Vercel, Stripe, Cloudflare) would have been auto-enabled by a docs match. Docs mentions are therefore hints on the ask list and never enable anything.
+- **Stack markers live below the project root in monorepos.** A real Cloudflare project keeps `wrangler.jsonc` in `apps/server/` and nothing at the root, so the stack scan looks three levels down.
+- **Connector names are not what docs say.** The connector is `Cloudflare Developer Platform`; docs say "Cloudflare". Hints also use the technology name from the stack table.
+- **Two connectors (Context7, Granola) are in the roster but not connected**, so they have no cost; they show `?K` until measured.
