@@ -392,6 +392,17 @@ def measure_inventory(inventory, home, today, context_text=None):
     return {**inventory, "servers": servers, "warnings": inventory["warnings"] + warnings}
 
 
+def load_always_enabled(home):
+    path = Path(home) / ".claude" / "fix-mcp-scope.json"
+    data = _read_json(path)
+    if "always_enabled" not in data:
+        return set()
+    names = data["always_enabled"]
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise ConfigError(f"{path}: always_enabled must be a list of server names")
+    return set(names)
+
+
 def project_context_output(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:
