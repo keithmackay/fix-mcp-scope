@@ -9,7 +9,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 | 1 | Spike: verify toggle mechanics | ✅ Complete |
 | 2 | Discovery | ✅ Complete |
 | 3 | Measurement | ✅ Complete |
-| 4 | Classification | 🔲 Not Started |
+| 4 | Classification | 🟨 In Progress |
 | 5 | Apply, backup, undo | 🔲 Not Started |
 | 6 | SKILL.md and end-to-end | 🔲 Not Started |
 | 7 | Release | 🔲 Not Started |
@@ -50,14 +50,14 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 **Deliverables:** `latest-context` and `measure` subcommands with tests. SKILL.md must measure before disabling.
 
 ## Phase 4: Classification
-**Goal:** `classify` returns `ENABLE_PROJECT(reason)` or `ASK` per server.
-- Transcript-use signal (streams `~/.claude/projects/<encoded>/*.jsonl` for `mcp__<server>__*`)
-- Stack signal (marker table: vercel, stripe, cloudflare, ...)
-- Docs-mention signal
+**Goal:** `classify` returns `ENABLE_PROJECT(reason)`, `ASK` or `REPORT_ONLY` per server, with costs attached.
+- Transcript-use signal: real `mcp__<server>__*` tool calls in the project's transcripts, with the last-used date
+- Stack signal (small marker table: vercel, stripe, cloudflare)
 - Always-on allowlist (`~/.claude/fix-mcp-scope.json`)
-- Precedence: allowlist > transcript > stack > docs
+- Docs-mention signal is a **hint only** (never auto-enables); it annotates servers that go to the ask list
+- Precedence: allowlist > transcript > stack; no signal -> `ASK`
 
-**Deliverables:** `classify` subcommand with tests.
+**Deliverables:** `classify` subcommand (runs measure, so output carries costs) with tests.
 
 ## Phase 5: Apply, backup, undo
 **Goal:** safe, verified config writes.

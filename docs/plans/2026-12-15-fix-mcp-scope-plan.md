@@ -91,16 +91,22 @@ Tasks (each: failing test, implement, pass, commit):
 Skill rule: SKILL.md must run measurement **before** any disable, because `/context` only shows enabled servers.
 
 ## Phase 4: Classification
-**Goal:** `classify` assigns each server `ENABLE_PROJECT(reason)` or `ASK`.
+**Goal:** `classify` assigns each server `ENABLE_PROJECT(reason)`, `ASK` or `REPORT_ONLY`, and attaches `hints`. It runs `measure` (and so `discover`) internally, so its output is the full table the skill needs.
 
-Signals (each independently tested, each returns a reason string):
-1. **Transcript use:** scan `~/.claude/projects/<encoded-project-path>/*.jsonl` for tool names `mcp__<server>__*`; stream line by line (files are large); tolerate bad lines. Reason `actively used in the past`.
-2. **Stack:** map markers to servers (`vercel.json`/`.vercel/` -> vercel, `stripe` in deps -> stripe, `wrangler.*` -> cloudflare, etc.). Mapping is a small data table in the script, not logic. Reason `tech included in stack`.
-3. **Docs mention:** word-boundary match of server/tech names in project `CLAUDE.md`, `README.md`, `docs/plans/*.md`. Reason `referenced in project docs`.
-4. **Allowlist:** `~/.claude/fix-mcp-scope.json` `{"always_enabled": [...]}`; absent file = empty list. Reason `on always-enabled list`.
-5. Precedence: allowlist > transcript > stack > docs (first match supplies the printed reason). No signal -> `ASK`.
+**Decisions (Keith, 2026-12-17):**
+- A docs mention is a **hint only**. It never auto-enables: this repo's own docs name Vercel, Stripe, Cloudflare, Canva, Slack, Gmail and Drive as examples, and auto-enabling on those would turn on ~300K tokens of servers for a project that uses none of them. A mention shows up as the hint `referenced in project docs` on servers that go to the ask list.
+- Transcript use counts **ever**, and the reason carries the last-used date: `actively used in the past (last used 2026-09-14)`.
 
-Encoded project path: verify the encoding rule (`/` -> `-`) against a real directory under `~/.claude/projects/` in a test fixture.
+Signals (each independently tested):
+1. **Allowlist:** `~/.claude/fix-mcp-scope.json` `{"always_enabled": ["claude.ai Slack", ...]}` (exact display names); absent file = empty list; malformed file or wrong shape stops with the file path. Reason `on always-enabled list`.
+2. **Transcript use:** stream the project's `*.jsonl` transcripts and count only real tool calls (assistant records whose content has a `tool_use` block named `mcp__<server>__<tool>`), not tool names that appear in listings or `/context` dumps. Server names are matched whole after normalising display names; tolerate bad lines. Reason `actively used in the past (last used YYYY-MM-DD)`.
+3. **Stack:** a small data table mapping marker files and dependency names to server display names (vercel: `vercel.json`, `.vercel`, `@vercel/*`; stripe: `stripe` dependency; cloudflare: `wrangler.*`, `@cloudflare/*`). Reason `tech included in stack`.
+4. **Docs hint:** word-boundary, case-insensitive match of a server's search terms in project `CLAUDE.md`, `README.md`, `docs/plans/*.md`. Adds the hint `referenced in project docs`.
+5. **Precedence:** allowlist > transcript > stack (first match supplies the reason). No match -> `ASK`. Servers with `manageable: false` (the Chrome extension) -> `REPORT_ONLY`.
+
+Output adds per server: `decision`, `reason` (null unless `ENABLE_PROJECT` / `REPORT_ONLY`), `hints`.
+
+Reuses: `project_transcript_dir`, `_normalize_server_name`, `measure_project` from Phases 2 and 3.
 
 ## Phase 5: Apply, backup, undo
 **Goal:** safe writes.
