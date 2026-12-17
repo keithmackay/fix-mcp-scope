@@ -3,7 +3,7 @@
 import pytest
 
 from helpers import tool_call_record, user_record, write_transcript
-from mcp_scope import ConfigError, load_always_enabled, mcp_usage, stack_servers
+from mcp_scope import ConfigError, docs_mentions, load_always_enabled, mcp_usage, stack_servers
 
 
 def test_a_missing_allowlist_file_means_no_servers_are_always_enabled(tmp_path):
@@ -235,3 +235,63 @@ def test_an_unreadable_package_json_warns_but_other_markers_still_count(tmp_path
     assert len(warnings) == 1
     assert warnings[0].startswith("could not read package.json for stack detection: ")
     assert str(project / "package.json") in warnings[0]
+
+
+def server(name, source):
+    return {"name": name, "source": source}
+
+
+CONNECTOR_VERCEL = server("claude.ai Vercel", "connector")
+PLUGIN_VERCEL = server("plugin:vercel:vercel", "plugin")
+
+
+def test_a_server_named_in_the_readme_is_mentioned_ignoring_case(tmp_path):
+    project = project_with(tmp_path, {"README.md": "We deploy on VERCEL."})
+
+    assert docs_mentions(project, [CONNECTOR_VERCEL, PLUGIN_VERCEL]) == {"claude.ai Vercel", "plugin:vercel:vercel"}
+
+
+@pytest.mark.parametrize("doc", ["CLAUDE.md", "docs/plans/phase-1.md"])
+def test_claude_md_and_plan_documents_are_read_too(tmp_path, doc):
+    project = project_with(tmp_path, {doc: "Uses Vercel."})
+
+    assert docs_mentions(project, [CONNECTOR_VERCEL]) == {"claude.ai Vercel"}
+
+
+def test_other_documents_are_not_read(tmp_path):
+    project = project_with(tmp_path, {"docs/notes.md": "Uses Vercel.", "NOTES.md": "Uses Vercel."})
+
+    assert docs_mentions(project, [CONNECTOR_VERCEL]) == set()
+
+
+def test_a_mention_must_be_a_whole_word(tmp_path):
+    project = project_with(tmp_path, {"README.md": "Slackware is a Linux distribution."})
+
+    assert docs_mentions(project, [server("claude.ai Slack", "connector")]) == set()
+
+
+def test_a_hyphenated_compound_still_counts_as_a_mention(tmp_path):
+    project = project_with(tmp_path, {"README.md": "A Vercel-hosted site."})
+
+    assert docs_mentions(project, [CONNECTOR_VERCEL]) == {"claude.ai Vercel"}
+
+
+def test_multi_word_and_hyphenated_names_are_matched_whole(tmp_path):
+    project = project_with(tmp_path, {"README.md": "Files live in google drive. Use claude-in-chrome here."})
+    servers = [
+        server("claude.ai Google Drive", "connector"),
+        server("claude.ai Google Docs", "connector"),
+        server("claude-in-chrome", "chrome"),
+    ]
+
+    assert docs_mentions(project, servers) == {"claude.ai Google Drive", "claude-in-chrome"}
+
+
+def test_a_configured_server_is_found_by_its_plain_name(tmp_path):
+    project = project_with(tmp_path, {"README.md": "Tests run through playwright."})
+
+    assert docs_mentions(project, [server("playwright", "configured")]) == {"playwright"}
+
+
+def test_a_project_without_docs_has_no_mentions(tmp_path):
+    assert docs_mentions(tmp_path / "missing", [CONNECTOR_VERCEL]) == set()

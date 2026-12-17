@@ -497,6 +497,31 @@ def stack_servers(project):
     return servers, warnings
 
 
+def _search_terms(server):
+    name = server["name"]
+    if server["source"] == "connector":
+        return [name.removeprefix("claude.ai ")]
+    if server["source"] == "plugin":
+        _, plugin_name, server_name = name.split(":", 2)
+        return list(dict.fromkeys([plugin_name, server_name]))
+    return [name]
+
+
+def _project_docs_text(project):
+    project = Path(project)
+    files = [project / "CLAUDE.md", project / "README.md", *sorted((project / "docs" / "plans").glob("*.md"))]
+    return "\n".join(file.read_text(errors="replace") for file in files if file.is_file())
+
+
+def docs_mentions(project, servers):
+    docs = _project_docs_text(project)
+    return {
+        server["name"]
+        for server in servers
+        if any(re.search(rf"\b{re.escape(term)}\b", docs, re.IGNORECASE) for term in _search_terms(server))
+    }
+
+
 def project_context_output(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:
