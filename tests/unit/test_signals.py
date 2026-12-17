@@ -350,3 +350,16 @@ def test_an_unreadable_nested_package_json_warns_with_its_path(tmp_path):
     assert servers == VERCEL
     assert len(warnings) == 1
     assert str(project / "apps" / "web" / "package.json") in warnings[0]
+
+
+def test_a_connector_is_hinted_by_the_technology_it_belongs_to_not_only_its_full_name(tmp_path):
+    project = project_with(tmp_path, {"README.md": "Deployed on Cloudflare Workers."})
+    connector = server("claude.ai Cloudflare Developer Platform", "connector")
+
+    assert docs_mentions(project, [connector]) == {"claude.ai Cloudflare Developer Platform"}
+
+
+def test_a_technology_name_does_not_hint_unrelated_servers(tmp_path):
+    project = project_with(tmp_path, {"README.md": "Deployed on Cloudflare Workers."})
+
+    assert docs_mentions(project, [server("claude.ai Canva", "connector")]) == set()

@@ -440,16 +440,19 @@ def mcp_usage(transcript_dir):
 
 STACK_MARKERS = (
     {
+        "technology": "Vercel",
         "servers": ("claude.ai Vercel", "plugin:vercel:vercel"),
         "files": ("vercel.json", "vercel.ts", ".vercel"),
         "dependencies": ("vercel", "@vercel/"),
     },
     {
+        "technology": "Stripe",
         "servers": ("plugin:stripe:stripe",),
         "files": (),
         "dependencies": ("stripe", "@stripe/"),
     },
     {
+        "technology": "Cloudflare",
         "servers": ("claude.ai Cloudflare Developer Platform", "plugin:cloudflare:cloudflare"),
         "files": ("wrangler.toml", "wrangler.json", "wrangler.jsonc"),
         "dependencies": ("wrangler", "@cloudflare/"),
@@ -515,11 +518,14 @@ def stack_servers(project):
 def _search_terms(server):
     name = server["name"]
     if server["source"] == "connector":
-        return [name.removeprefix("claude.ai ")]
-    if server["source"] == "plugin":
+        terms = [name.removeprefix("claude.ai ")]
+    elif server["source"] == "plugin":
         _, plugin_name, server_name = name.split(":", 2)
-        return list(dict.fromkeys([plugin_name, server_name]))
-    return [name]
+        terms = [plugin_name, server_name]
+    else:
+        terms = [name]
+    terms += [marker["technology"] for marker in STACK_MARKERS if name in marker["servers"]]
+    return list(dict.fromkeys(terms))
 
 
 def _project_docs_text(project):
