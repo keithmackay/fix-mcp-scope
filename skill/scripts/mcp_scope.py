@@ -522,6 +522,33 @@ def docs_mentions(project, servers):
     }
 
 
+def _decide(server, always_enabled, usage, stack):
+    if not server["manageable"]:
+        return "REPORT_ONLY", "cannot be changed by this skill"
+    if server["name"] in always_enabled:
+        return "ENABLE_PROJECT", "on always-enabled list"
+    normalized = _normalize_server_name(server["name"])
+    if normalized in usage:
+        last_used = usage[normalized]
+        return "ENABLE_PROJECT", "actively used in the past" + (f" (last used {last_used})" if last_used else "")
+    if server["name"] in stack:
+        return "ENABLE_PROJECT", "tech included in stack"
+    return "ASK", None
+
+
+def classify_inventory(inventory, home, project):
+    always_enabled = load_always_enabled(home)
+    usage = mcp_usage(project_transcript_dir(home, project))
+    stack, warnings = stack_servers(project)
+    mentioned = docs_mentions(project, inventory["servers"])
+    servers = []
+    for server in inventory["servers"]:
+        decision, reason = _decide(server, always_enabled, usage, stack)
+        hints = ["referenced in project docs"] if server["name"] in mentioned else []
+        servers.append({**server, "decision": decision, "reason": reason, "hints": hints})
+    return {**inventory, "servers": servers, "warnings": inventory["warnings"] + warnings}
+
+
 def project_context_output(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:
