@@ -28,6 +28,20 @@ def write_json():
 
 
 @pytest.fixture
+def write_claude_json():
+    """Writes ~/.claude.json the way Claude Code does: 2-space indent, no trailing newline, mode 0600."""
+
+    def write(path, data):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+        path.chmod(0o600)
+        return path
+
+    return write
+
+
+@pytest.fixture
 def install_plugin(write_json):
     def install(home, plugin_id, version="1.0.0", mcp_json=None, manifest_servers=None, scope="user", project_path=None):
         name, marketplace = plugin_id.split("@")

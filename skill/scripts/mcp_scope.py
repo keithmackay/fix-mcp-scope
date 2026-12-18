@@ -2,6 +2,7 @@
 # ABOUTME: Stdlib only; every function takes explicit home/project paths so tests never touch real config.
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -44,15 +45,17 @@ def _read_json(path):
     return data
 
 
-def _project_entry(claude_json, project):
+def _project_key(claude_json, project):
     projects = claude_json.get("projects", {})
     wanted = str(project)
     if wanted in projects:
-        return projects[wanted]
-    for key, entry in projects.items():
-        if key.lower() == wanted.lower():
-            return entry
-    return {}
+        return wanted
+    return next((key for key in projects if key.lower() == wanted.lower()), None)
+
+
+def _project_entry(claude_json, project):
+    key = _project_key(claude_json, project)
+    return claude_json["projects"][key] if key is not None else {}
 
 
 def _settings_files(home, project):
@@ -630,6 +633,113 @@ def plan_changes(inventory, actions):
             plan["changes"].append({"name": name, "action": action, "was_disabled": server["disabled_for_project"]})
             plan["session_commands"].append(f"/mcp {action} {name}")
     return plan
+
+
+BACKUP_DIRECTORY_NAME = "fix-mcp-scope-backups"
+
+
+def _serialize_claude_json(data):
+    return json.dumps(data, indent=2, ensure_ascii=False)
+
+
+def _read_claude_json(path):
+    if not path.exists():
+        raise ConfigError(f"{path}: file not found")
+    raw = path.read_bytes()
+    data = _read_json(path)
+    if _serialize_claude_json(data).encode() != raw:
+        raise ConfigError(f"{path}: not in the format Claude Code writes; refusing to rewrite it")
+    return raw, data
+
+
+def _replace_if_unchanged(path, expected_raw, new_raw, before_replace=None):
+    temporary = path.with_name(path.name + ".fix-mcp-scope.tmp")
+    try:
+        temporary.write_bytes(new_raw)
+        temporary.chmod(path.stat().st_mode & 0o777)
+        if before_replace is not None:
+            before_replace()
+        if path.read_bytes() != expected_raw:
+            raise ConfigError(f"{path}: changed while it was being updated; nothing was written")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _write_backup(home, project, path, raw, changes, now):
+    directory = Path(home) / ".claude" / BACKUP_DIRECTORY_NAME / now
+    directory.mkdir(parents=True, mode=0o700)
+    backup_file = directory / "claude.json"
+    backup_file.write_bytes(raw)
+    backup_file.chmod(0o600)
+    manifest = {
+        "created": now,
+        "project": str(project),
+        "file": str(path),
+        "sha256_before": hashlib.sha256(raw).hexdigest(),
+        "changes": changes,
+    }
+    manifest_file = directory / "manifest.json"
+    manifest_file.write_text(json.dumps(manifest, indent=2) + "\n")
+    manifest_file.chmod(0o600)
+    return directory
+
+
+def _with_changes(disabled, changes):
+    names = list(disabled)
+    for change in changes:
+        if change["action"] == "disable":
+            if change["name"] not in names:
+                names.append(change["name"])
+        else:
+            names = [name for name in names if name != change["name"]]
+    return names
+
+
+def _verification_failures(inventory, changes):
+    servers = {server["name"]: server for server in inventory["servers"]}
+    failures = []
+    for change in changes:
+        expected = "disabled" if change["action"] == "disable" else "enabled"
+        server = servers.get(change["name"])
+        found = None if server is None else ("disabled" if server["disabled_for_project"] else "enabled")
+        if found != expected:
+            failures.append(f"{change['name']}: expected {expected} but found {found or 'missing'}")
+    return failures
+
+
+def apply_plan(home, project, actions, dry_run=False, now=None):
+    plan = plan_changes(discover(home, project), actions)
+    report = {**plan, "status": "nothing-to-do", "backup": None, "failures": [], "needs_reconnect": False}
+    if not plan["changes"]:
+        return report
+    path = Path(home) / ".claude.json"
+    raw, data = _read_claude_json(path)
+    key = _project_key(data, project)
+    if key is None:
+        raise ConfigError(f"{path}: no entry for {project}; open the project in Claude Code first")
+    entry = data["projects"][key]
+    previous = list(entry.get("disabledMcpServers", []))
+    entry["disabledMcpServers"] = _with_changes(previous, plan["changes"])
+    report["key_change"] = {
+        "file": str(path),
+        "key": f'projects["{key}"].disabledMcpServers',
+        "from": previous,
+        "to": entry["disabledMcpServers"],
+    }
+    if dry_run:
+        return {**report, "status": "dry-run"}
+    stamp = now or datetime.datetime.now().strftime("%Y%m%dT%H%M%S%f")
+    backup = _write_backup(home, project, path, raw, plan["changes"], stamp)
+    _replace_if_unchanged(path, raw, _serialize_claude_json(data).encode())
+    failures = _verification_failures(discover(home, project), plan["changes"])
+    return {
+        **report,
+        "status": "FAILED" if failures else "applied",
+        "backup": str(backup),
+        "failures": failures,
+        "needs_reconnect": True,
+    }
 
 
 def project_context_output(home, project):
