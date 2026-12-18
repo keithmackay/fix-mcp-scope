@@ -1,6 +1,6 @@
 {
   "name": "fix-mcp-scope",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Audits every MCP server for the current project, shows token costs, keeps the ones the project uses and disables the rest.",
   "repository": "https://github.com/keithmackay/fix-mcp-scope"
 }

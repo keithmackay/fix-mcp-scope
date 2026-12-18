@@ -52,6 +52,16 @@ def test_the_manifest_names_the_skill_and_has_a_semantic_version():
     assert manifest["description"]
 
 
+def test_the_manifest_version_is_the_latest_release_in_the_changelog():
+    manifest = json.loads((SKILL_DIR / ".claude-plugin" / "plugin.json").read_text())
+    changelog = (SKILL_DIR.parents[1] / "CHANGELOG.md").read_text()
+
+    release = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.M)
+
+    assert release, "CHANGELOG.md has no released version heading"
+    assert manifest["version"] == release.group(1)
+
+
 @pytest.mark.parametrize("flag", SKILL_FLAGS)
 def test_the_skill_documents_each_of_its_flags(flag):
     assert flag in skill_text()
