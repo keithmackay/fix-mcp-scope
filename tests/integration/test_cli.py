@@ -302,3 +302,25 @@ def test_measure_has_no_recorded_time_for_pasted_or_missing_context(tmp_path, wr
 
     assert json.loads(from_file.stdout)["context_recorded"] is None
     assert json.loads(from_nothing.stdout)["context_recorded"] is None
+
+
+def test_version_prints_the_name_and_the_version_in_the_skill_manifest():
+    manifest = json.loads((SCRIPT.parent.parent / ".claude-plugin" / "plugin.json").read_text())
+
+    completed = run_cli("--version")
+
+    assert completed.returncode == 0
+    assert completed.stdout == f"fix-mcp-scope v{manifest['version']}\n"
+    assert completed.stderr == ""
+
+
+def test_help_lists_the_commands_examples_and_every_exit_status():
+    completed = run_cli("--help")
+
+    assert completed.returncode == 0
+    for command in ("discover", "latest-context", "measure", "classify", "apply", "undo"):
+        assert command in completed.stdout
+    assert "examples:" in completed.stdout
+    assert "mcp_scope.py apply --plan plan.json --dry-run" in completed.stdout
+    for status in ("0  ", "2  ", "3  ", "4  ", "5  "):
+        assert f"\n  {status}" in completed.stdout

@@ -919,8 +919,34 @@ def _add_measure_arguments(parser):
     parser.add_argument("--today", default=datetime.date.today().isoformat(), help="date recorded as measured")
 
 
+SKILL_MANIFEST = Path(__file__).resolve().parent.parent / ".claude-plugin" / "plugin.json"
+
+HELP_EPILOG = """exit status:
+  0  success (including dry-run and nothing-to-do)
+  2  a config or input file is missing, malformed, or not in the expected format
+  3  no /context output was found for the project
+  4  an invalid plan, or nothing to undo
+  5  a change was written but read-back verification disagreed (the report is still printed)
+
+examples:
+  mcp_scope.py classify
+  mcp_scope.py apply --plan plan.json --dry-run
+  mcp_scope.py undo
+"""
+
+
+def _version_text(manifest=SKILL_MANIFEST):
+    try:
+        return f"fix-mcp-scope v{_read_json(manifest)['version']}"
+    except (ConfigError, KeyError):
+        return "fix-mcp-scope (version unknown)"
+
+
 def _build_parser():
-    parser = argparse.ArgumentParser(prog="mcp_scope")
+    parser = argparse.ArgumentParser(
+        prog="mcp_scope", epilog=HELP_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--version", action="version", version=_version_text())
     subcommands = parser.add_subparsers(dest="command", required=True)
     discover_parser = subcommands.add_parser("discover", help="list every MCP server and its state for a project")
     _add_project_arguments(discover_parser)
