@@ -24,6 +24,10 @@ class ContextFormatError(Exception):
     pass
 
 
+class PlanError(Exception):
+    pass
+
+
 def _read_json(path):
     path = Path(path)
     if not path.exists():
@@ -568,6 +572,64 @@ def classify_inventory(inventory, home, project):
         hints = ["referenced in project docs"] if server["name"] in mentioned else []
         servers.append({**server, "decision": decision, "reason": reason, "hints": hints})
     return {**inventory, "servers": servers, "warnings": inventory["warnings"] + warnings}
+
+
+TOGGLE_ACTIONS = ("enable", "disable")
+PLAN_ACTIONS = TOGGLE_ACTIONS + ("remove",)
+TOGGLED_SOURCES = ("connector", "plugin")
+
+
+def _handoff(server, action):
+    name = server["name"]
+    if action in TOGGLE_ACTIONS:
+        commands = [f"/mcp {action} {name}"]
+        note = "configured servers are not toggled by this helper; run the command in the session"
+    elif server["source"] == "configured":
+        commands = [f"claude mcp remove --scope {server['defined_in']} {name}"]
+        note = "removes the server definition, which may hold credentials; run it deliberately"
+    elif server["source"] == "plugin":
+        commands = [f"claude plugin uninstall {server['plugin']}"]
+        note = "uninstalls the whole plugin: all its servers, skills and agents"
+    else:
+        commands = []
+        note = "connectors are removed in your claude.ai settings, not from Claude Code"
+    return {"name": name, "action": action, "commands": commands, "note": note}
+
+
+def _plan_problems(servers, actions):
+    problems = []
+    seen = set()
+    for item in actions:
+        name, action = item["name"], item["action"]
+        if action not in PLAN_ACTIONS:
+            problems.append(f"{name}: unknown action {action!r}")
+        if name not in servers:
+            problems.append(f"{name} is not a known server")
+        elif not servers[name]["manageable"]:
+            problems.append(f"{name} cannot be changed by this skill")
+        if name in seen:
+            problems.append(f"{name} has more than one action")
+        seen.add(name)
+    return problems
+
+
+def plan_changes(inventory, actions):
+    servers = {server["name"]: server for server in inventory["servers"]}
+    problems = _plan_problems(servers, actions)
+    if problems:
+        raise PlanError("; ".join(problems))
+    plan = {"changes": [], "noops": [], "handoff": [], "session_commands": []}
+    for item in actions:
+        name, action = item["name"], item["action"]
+        server = servers[name]
+        if action not in TOGGLE_ACTIONS or server["source"] not in TOGGLED_SOURCES:
+            plan["handoff"].append(_handoff(server, action))
+        elif server["disabled_for_project"] == (action == "disable"):
+            plan["noops"].append({"name": name, "action": action, "reason": f"already {action}d"})
+        else:
+            plan["changes"].append({"name": name, "action": action, "was_disabled": server["disabled_for_project"]})
+            plan["session_commands"].append(f"/mcp {action} {name}")
+    return plan
 
 
 def project_context_output(home, project):
