@@ -24,7 +24,7 @@ Audits every MCP server for the current project, shows what each costs, keeps th
 
 Only this project's `disabledMcpServers` list in `~/.claude.json`, and only for connectors and plugin servers. Removing a server, uninstalling a plugin, or changing a configured server is given to you as a command; it is run only if you approve that exact command.
 
-The change is saved at once but takes effect on the next session start or reconnect. The skill also lists the `/mcp` commands that apply it to the current session immediately.
+The change is saved at once but takes effect when the next session starts; the session you run it in keeps its current servers (opening `/mcp` does not apply it). The skill also lists the `/mcp` commands that apply it to the current session immediately.
 
 ## Files it uses
 

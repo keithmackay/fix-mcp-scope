@@ -11,7 +11,7 @@ Every enabled MCP server adds its tool schemas to what Claude can load, in every
 
 The helper is a Python 3 script (3.9 or newer, standard library only) at `scripts/mcp_scope.py` in this skill's base directory (shown at the top of this skill as "Base directory for this skill"). Run it as `python3 <base directory>/scripts/mcp_scope.py <command>`.
 
-A change written this way persists but does not alter the running session: it takes effect on the next session start or reconnect.
+A change written this way persists but does not alter the running session: it takes effect when the next session starts. Opening `/mcp` does not pick it up (verified); whether a reconnect does is not known. The `/mcp disable <name>` commands the helper lists apply the same change to the running session immediately.
 
 ## Flags
 
@@ -21,7 +21,7 @@ Do not run the workflow. Read and display the contents of `help.md` (in this ski
 
 ### `--version`
 
-Do not run the workflow. Read `version` from `.claude-plugin/plugin.json` in this skill's folder and print `fix-mcp-scope v<version>`. Then, best effort and silently on any failure: if `gh` is installed and authenticated, run `gh api repos/keithmackay/fix-mcp-scope/releases/latest -q .tag_name`, strip a leading `v`, and append `Status: up to date`, `Status: newer version available (v<latest>)` or `Status: ahead of latest release (development checkout)`. If the call fails for any reason, print nothing further. Then stop.
+Do not run the workflow. Read `version` from `.claude-plugin/plugin.json` in this skill's folder and print `fix-mcp-scope v<version>`. Then, best effort and silently on any failure: if `gh` is installed and authenticated, run `gh api repos/keithmackay/fix-mcp-scope/releases/latest -q .tag_name`, strip a leading `v`, and append `Status: up to date`, `Status: newer version available (v<latest>)` or `Status: ahead of latest release (development checkout)`. If the call fails for any reason (a non-zero exit, such as a 404 when there are no releases), discard everything it printed and print nothing further. Then stop.
 
 ### `--dry-run`
 
@@ -29,7 +29,7 @@ Run the whole workflow up to and including the dry-run of the change, show what 
 
 ### `--undo [timestamp]`
 
-Do not run the workflow. Run `python3 <base directory>/scripts/mcp_scope.py undo` (add `--backup <timestamp>` if one was given). Report each restored server as `<name> — restored to enabled` or `<name> — restored to disabled`, the backup path, and (because `needs_reconnect` is true) that a restart or reconnect is needed, with the `session_commands` for an immediate effect. A status of `FAILED` is reported plainly with its `failures`. If the helper exits with status 4, say there is nothing to undo. Then stop.
+Do not run the workflow. Run `python3 <base directory>/scripts/mcp_scope.py undo` (add `--backup <timestamp>` if one was given). Report each restored server as `<name> — restored to enabled` or `<name> — restored to disabled`, the backup path, and (because `needs_reconnect` is true) that it takes effect when the next session starts, with the `session_commands` for an immediate effect in this one. A status of `FAILED` is reported plainly with its `failures`. If the helper exits with status 4, say there is nothing to undo. Then stop.
 
 ## Rules
 
@@ -108,4 +108,4 @@ One line per server, name first:
 - `<name> — Disabled (<display>)`
 - `<name> — not removed yet: run <command>` for a handoff not yet run; `<name> — Removed` only after an approved command succeeded
 
-Then: the combined schema weight disabled; the `backup` path; and, because `needs_reconnect` is true, that the change is saved but a running session keeps its current servers until it is restarted or reconnected. Offer the `session_commands` to apply it to the current session immediately, and mention that `/fix-mcp-scope --undo` reverts it.
+Then: the combined schema weight disabled; the `backup` path; and, because `needs_reconnect` is true, that the change is saved and takes effect when the next session starts, and that this running session keeps its current servers. Offer the `session_commands` to apply it to the current session immediately, and mention that `/fix-mcp-scope --undo` reverts it.

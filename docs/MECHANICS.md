@@ -134,3 +134,7 @@ Run on the real file with a full backup, adding one connector to this project's 
 - The finished `apply --dry-run`, a real `apply` (disable one connector for one project) and `undo` all ran against the real `~/.claude.json`. The real file passed the byte-exact format guard; the write was verified by read-back; after `undo` the only top-level key that differed from the pre-apply backup was Claude Code's own `pluginUsage`, no project entry differed, the file mode stayed 0600 and no temporary file was left.
 - The backup manifest's `sha256_before` matched the copy, the copy and its folder were 0600 and 0700, and the applied manifest was marked `undone` after the undo.
 - Not yet verified: whether a reconnect (`/mcp reconnect`) or only a restart makes a direct edit take effect in a running session. The end-to-end run in Phase 6 should settle this on a fresh session.
+
+## Phase 6 finding: when a direct edit takes effect (2026-12-18)
+
+After the skill wrote 21 servers into this project's `disabledMcpServers` (read back and verified on disk), the running session's `/mcp` screen still listed all 21 as connected. So **opening `/mcp` does not re-read the edited file**; the edit takes effect when the next session starts. Whether `/mcp reconnect` applies it remains unknown, and nothing in the skill depends on it: `apply` reports `needs_reconnect` and offers the `/mcp disable|enable <name>` commands, which do act on the running session.
