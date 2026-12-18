@@ -21,8 +21,6 @@ def test_disabling_a_server_adds_it_to_the_projects_disabled_list(tmp_path, writ
     assert disabled_in_file(home) == ["claude.ai Example Canvas", "claude.ai Example Chat"]
     assert report["status"] == "applied"
     assert report["failures"] == []
-    assert report["needs_reconnect"] is True
-    assert report["session_commands"] == ["/mcp disable claude.ai Example Chat"]
 
 
 def test_enabling_a_server_removes_it_and_keeps_the_others(tmp_path, write_claude_json):
@@ -83,7 +81,6 @@ def test_a_dry_run_reports_the_exact_key_change_and_writes_nothing(tmp_path, wri
         "from": [],
         "to": ["claude.ai Example Chat"],
     }
-    assert report["needs_reconnect"] is False
     assert (home / ".claude.json").read_bytes() == original
     assert not (home / ".claude" / "fix-mcp-scope-backups").exists()
 

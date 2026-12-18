@@ -625,21 +625,12 @@ def _plan_problems(servers, actions):
     return problems
 
 
-def _compact_session_commands(servers, changes, per_server_commands):
-    disabled_after = {server["name"]: server["disabled_for_project"] for server in servers}
-    for change in changes:
-        disabled_after[change["name"]] = change["action"] == "disable"
-    kept = [name for name, is_disabled in disabled_after.items() if not is_disabled]
-    compact = ["/mcp disable all", *[f"/mcp enable {name}" for name in kept]]
-    return compact if len(compact) < len(per_server_commands) else []
-
-
 def plan_changes(inventory, actions):
     servers = {server["name"]: server for server in inventory["servers"]}
     problems = _plan_problems(servers, actions)
     if problems:
         raise PlanError("; ".join(problems))
-    plan = {"changes": [], "noops": [], "handoff": [], "session_commands": []}
+    plan = {"changes": [], "noops": [], "handoff": []}
     for item in actions:
         name, action = item["name"], item["action"]
         server = servers[name]
@@ -649,10 +640,6 @@ def plan_changes(inventory, actions):
             plan["noops"].append({"name": name, "action": action, "reason": f"already {action}d"})
         else:
             plan["changes"].append({"name": name, "action": action, "was_disabled": server["disabled_for_project"]})
-            plan["session_commands"].append(f"/mcp {action} {name}")
-    plan["session_commands_compact"] = _compact_session_commands(
-        inventory["servers"], plan["changes"], plan["session_commands"]
-    )
     return plan
 
 
@@ -732,7 +719,7 @@ def _verification_failures(inventory, changes):
 
 def apply_plan(home, project, actions, dry_run=False, now=None):
     plan = plan_changes(discover(home, project), actions)
-    report = {**plan, "status": "nothing-to-do", "backup": None, "failures": [], "needs_reconnect": False}
+    report = {**plan, "status": "nothing-to-do", "backup": None, "failures": []}
     if not plan["changes"]:
         return report
     path = Path(home) / ".claude.json"
@@ -760,7 +747,6 @@ def apply_plan(home, project, actions, dry_run=False, now=None):
         "status": "FAILED" if failures else "applied",
         "backup": str(backup),
         "failures": failures,
-        "needs_reconnect": True,
     }
 
 
@@ -832,8 +818,6 @@ def undo_apply(home, project, backup=None, now=None):
         "backup": str(undo_backup),
         "restored": [{"name": change["name"], "state": "disabled" if change["action"] == "disable" else "enabled"} for change in reverse],
         "failures": failures,
-        "needs_reconnect": True,
-        "session_commands": [f"/mcp {change['action']} {change['name']}" for change in reverse],
     }
 
 

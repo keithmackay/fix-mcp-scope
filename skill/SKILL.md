@@ -29,7 +29,7 @@ Run the workflow from step 2 (skip the restart warning in step 1: nothing is wri
 
 ### `--undo [timestamp]`
 
-Do not run the workflow. Do step 1 (the restart warning) first. Then run `python3 <base directory>/scripts/mcp_scope.py undo` (add `--backup <timestamp>` if one was given). Report each restored server as `<name> — restored to enabled` or `<name> — restored to disabled`, the backup path, and tell the user to restart the session for it to take effect. A status of `FAILED` is reported plainly with its `failures`. If the helper exits with status 4, say there is nothing to undo. Then stop.
+Do not run the workflow. Do step 1 (the restart warning, in its undo wording) first. Then run `python3 <base directory>/scripts/mcp_scope.py undo` (add `--backup <timestamp>` if one was given). Report each restored server as `<name> — restored to enabled` or `<name> — restored to disabled`, the backup path, and tell the user they must end this session and start a new one to see the change undone. A status of `FAILED` is reported plainly with its `failures`. If the helper exits with status 4, say there is nothing to undo. Then stop.
 
 ## Rules
 
@@ -45,6 +45,8 @@ Do not run the workflow. Do step 1 (the restart warning) first. Then run `python
 ### 1. Warn about the restart, first
 
 Before anything else, tell the user: "This skill changes which MCP servers load for this project. The change takes effect only when you start a new session; this session keeps its current servers, so you will need to restart Claude Code afterwards. If there is work in this conversation you want to pick up again, save it now (for example with a handoff, or a note of where you are) so you can resume after the restart."
+
+For `--undo`, say this instead: "Undoing re-enables the servers this skill disabled for this project. You will not see the change until you end this session and start a new one, so save any work you want to pick up again before you continue."
 
 Then ask with AskUserQuestion whether to continue ("Continue" or "Not now, I'll save my work first"). If they are not ready, stop.
 

@@ -21,18 +21,15 @@ def test_undoing_a_disable_restores_the_file_exactly(tmp_path, write_claude_json
     assert (home / ".claude.json").read_bytes() == original
     assert report["status"] == "undone"
     assert report["failures"] == []
-    assert report["needs_reconnect"] is True
-    assert report["session_commands"] == ["/mcp enable claude.ai Example Chat"]
 
 
 def test_undoing_an_enable_puts_the_name_back(tmp_path, write_claude_json):
     home = setup_home(tmp_path, write_claude_json, disabled=["claude.ai Example Canvas", "claude.ai Example Chat"])
     apply_plan(home, PROJECT, [act("claude.ai Example Chat", "enable")], now="20261218T100000")
 
-    report = undo_apply(home, PROJECT, now="20261218T110000")
+    undo_apply(home, PROJECT, now="20261218T110000")
 
     assert disabled_in_file(home) == ["claude.ai Example Canvas", "claude.ai Example Chat"]
-    assert report["session_commands"] == ["/mcp disable claude.ai Example Chat"]
 
 
 def test_undo_leaves_changes_made_since_the_apply_alone(tmp_path, write_claude_json):
