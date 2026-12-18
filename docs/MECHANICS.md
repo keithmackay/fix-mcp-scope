@@ -138,3 +138,7 @@ Run on the real file with a full backup, adding one connector to this project's 
 ## Phase 6 finding: when a direct edit takes effect (2026-12-18)
 
 After the skill wrote 21 servers into this project's `disabledMcpServers` (read back and verified on disk), the running session's `/mcp` screen still listed all 21 as connected. So **opening `/mcp` does not re-read the edited file**; the edit takes effect when the next session starts. Whether `/mcp reconnect` applies it remains unknown, and nothing in the skill depends on it: `apply` reports `needs_reconnect` and offers the `/mcp disable|enable <name>` commands, which do act on the running session.
+
+## `/mcp disable` takes one name (2026-12-18)
+
+Run in the live session: `/mcp disable claude.ai Context7 claude.ai Granola` answered `MCP server "claude.ai Context7 claude.ai Granola" not found`. Everything after `disable` is read as a single server name, so several names cannot be given on one line, and a name containing spaces needs no quoting when it is the whole argument. The documented forms are one name or `all`. The helper therefore offers `/mcp disable all` plus one `/mcp enable <name>` per server that should stay on when that is shorter than one line per server, and never `/mcp enable all` (it would also enable opt-in built-ins such as `computer-use`).

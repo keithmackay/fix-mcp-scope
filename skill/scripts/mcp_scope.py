@@ -625,6 +625,15 @@ def _plan_problems(servers, actions):
     return problems
 
 
+def _compact_session_commands(servers, changes, per_server_commands):
+    disabled_after = {server["name"]: server["disabled_for_project"] for server in servers}
+    for change in changes:
+        disabled_after[change["name"]] = change["action"] == "disable"
+    kept = [name for name, is_disabled in disabled_after.items() if not is_disabled]
+    compact = ["/mcp disable all", *[f"/mcp enable {name}" for name in kept]]
+    return compact if len(compact) < len(per_server_commands) else []
+
+
 def plan_changes(inventory, actions):
     servers = {server["name"]: server for server in inventory["servers"]}
     problems = _plan_problems(servers, actions)
@@ -641,6 +650,9 @@ def plan_changes(inventory, actions):
         else:
             plan["changes"].append({"name": name, "action": action, "was_disabled": server["disabled_for_project"]})
             plan["session_commands"].append(f"/mcp {action} {name}")
+    plan["session_commands_compact"] = _compact_session_commands(
+        inventory["servers"], plan["changes"], plan["session_commands"]
+    )
     return plan
 
 
