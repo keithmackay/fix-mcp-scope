@@ -82,7 +82,7 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 
 **Decision (2026-12-18):** the skill warns about the restart as its first step and ends by telling the user to restart; it does not offer `/mcp` commands for the running session.
 
-**Status (2026-12-18):** skill written, linted and installed; the full flow (`--version`, classify, audit, one question, dry-run, confirm, apply with read-back) was run for real on this project and applied 21 disables. **Signed off:** output wording (Keith, 2026-12-18). **Still open:** (1) a fresh-session check that the 21 are disabled at startup, then `/fix-mcp-scope --undo`, then a re-run; (2) a dry run in the Cloudflare project from its own session.
+**Status (2026-12-18):** skill written, linted and installed; the full flow (`--version`, classify, audit, one question, dry-run, confirm, apply with read-back) was run for real on this project and applied 21 disables. **Signed off:** output wording (Keith, 2026-12-18). **Verified in a fresh session (2026-12-18):** the 21 disabled servers did not load at startup, and `/fix-mcp-scope --undo` (restart warning, confirmation, helper undo) restored all 21 with status `undone`. **Still open:** (1) a re-run of `/fix-mcp-scope` in a session started after the undo; (2) a dry run in the Cloudflare project from its own session.
 
 **Deliverables:** working skill; Keith signs off on output wording.
 
