@@ -69,7 +69,7 @@ How it finds it: Claude Code records `/context` twice, as a `system` / `local_co
 python3 skill/scripts/mcp_scope.py measure [--home HOME] [--project PROJECT] [--context-file FILE] [--today YYYY-MM-DD]
 ```
 
-Runs `discover`, reads `/context` output (from `--context-file` if given, otherwise from the transcript as `latest-context` does), and adds cost fields to each server. Output is the `discover` JSON plus a top-level `context` field (`transcript`, `file` or `none`). With no `/context` output at all it still succeeds, adds a warning, and uses last-known costs.
+Runs `discover`, reads `/context` output (from `--context-file` if given, otherwise from the transcript as `latest-context` does), and adds cost fields to each server. Output is the `discover` JSON plus a top-level `context` field (`transcript`, `file` or `none`) and `context_recorded`, the ISO timestamp (UTC) of the transcript record the `/context` output came from, or `null` for a file, for no output, or for a record without a timestamp. A caller that has just asked for a fresh `/context` should compare `context_recorded` with the current time and warn if it is old, because the transcript route cannot tell a new reading from a forgotten old one. With no `/context` output at all it still succeeds, adds a warning, and uses last-known costs.
 
 Added to each server:
 

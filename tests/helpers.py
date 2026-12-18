@@ -5,8 +5,11 @@ import os
 from pathlib import Path
 
 
-def user_record(text):
-    return {"type": "user", "message": {"role": "user", "content": text}}
+def user_record(text, timestamp=None):
+    record = {"type": "user", "message": {"role": "user", "content": text}}
+    if timestamp is not None:
+        record["timestamp"] = timestamp
+    return record
 
 
 def tool_call_record(name, timestamp="2026-12-10T12:00:00.000Z"):

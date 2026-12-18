@@ -276,3 +276,29 @@ def test_a_failed_verification_exits_with_status_5_but_still_prints_the_report(t
 
     assert status == 5
     assert json.loads(capsys.readouterr().out) == report
+
+
+def test_measure_reports_when_the_context_it_used_was_recorded(tmp_path, write_json, context_sample):
+    home = measure_home(tmp_path, write_json)
+    write_transcript(
+        home / ".claude" / "projects" / "-Users-example-Projects-demo" / "s.jsonl",
+        [user_record(context_sample, "2026-12-18T13:04:11.123Z")],
+    )
+
+    completed = run_cli("measure", "--home", str(home), "--project", "/Users/example/Projects/demo")
+
+    assert json.loads(completed.stdout)["context_recorded"] == "2026-12-18T13:04:11.123Z"
+
+
+def test_measure_has_no_recorded_time_for_pasted_or_missing_context(tmp_path, write_json, context_sample):
+    home = measure_home(tmp_path, write_json)
+    pasted = tmp_path / "pasted.txt"
+    pasted.write_text(context_sample)
+
+    from_file = run_cli(
+        "measure", "--home", str(home), "--project", "/Users/example/Projects/demo", "--context-file", str(pasted)
+    )
+    from_nothing = run_cli("measure", "--home", str(home), "--project", "/Users/example/Projects/demo")
+
+    assert json.loads(from_file.stdout)["context_recorded"] is None
+    assert json.loads(from_nothing.stdout)["context_recorded"] is None

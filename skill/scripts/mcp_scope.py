@@ -253,28 +253,33 @@ def _user_text(record):
     return content if isinstance(content, str) else ""
 
 
-def _context_output_in(transcript):
+def _context_record_in(transcript):
     found = None
     with open(transcript) as lines:
         for line in lines:
             if CONTEXT_HEADING not in line:
                 continue
             try:
-                text = _user_text(json.loads(line))
+                record = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            text = _user_text(record)
             if text.startswith(CONTEXT_HEADING) and "### MCP Tools" in text:
-                found = text
+                found = (text, record.get("timestamp"))
     return found
 
 
-def latest_context_output(transcript_dir):
+def latest_context_record(transcript_dir):
     transcripts = sorted(Path(transcript_dir).glob("*.jsonl"), key=lambda path: path.stat().st_mtime, reverse=True)
     for transcript in transcripts:
-        found = _context_output_in(transcript)
+        found = _context_record_in(transcript)
         if found is not None:
             return found
     raise ContextNotFound(f"no /context output found in {transcript_dir}")
+
+
+def latest_context_output(transcript_dir):
+    return latest_context_record(transcript_dir)[0]
 
 
 AUTH_STUB_TOOLS = {"authenticate", "complete_authentication"}
@@ -820,11 +825,15 @@ def undo_apply(home, project, backup=None, now=None):
     }
 
 
-def project_context_output(home, project):
+def project_context_record(home, project):
     transcript_dir = project_transcript_dir(home, project)
     if transcript_dir is None:
         raise ContextNotFound(f"no session transcripts found for {project}")
-    return latest_context_output(transcript_dir)
+    return latest_context_record(transcript_dir)
+
+
+def project_context_output(home, project):
+    return project_context_record(home, project)[0]
 
 
 def _read_context_file(path):
@@ -838,16 +847,18 @@ def measure_project(home, project, today, context_file=None):
     inventory = discover(home=home, project=project)
     context_text = None
     origin = "none"
+    recorded = None
     if context_file is not None:
         context_text = _read_context_file(context_file)
         origin = "file"
     else:
         try:
-            context_text = project_context_output(home, project)
+            context_text, recorded = project_context_record(home, project)
             origin = "transcript"
         except ContextNotFound as error:
             inventory["warnings"].append(f"no /context output available ({error}); costs are last-known values")
-    return {**measure_inventory(inventory, home, today, context_text), "context": origin}
+    measured = measure_inventory(inventory, home, today, context_text)
+    return {**measured, "context": origin, "context_recorded": recorded}
 
 
 def classify_project(home, project, today, context_file=None):

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from helpers import user_record, write_transcript
-from mcp_scope import ContextNotFound, latest_context_output, project_transcript_dir
+from mcp_scope import ContextNotFound, latest_context_output, latest_context_record, project_transcript_dir
 
 
 def ansi_record():
@@ -120,3 +120,19 @@ def test_unparseable_lines_in_a_transcript_are_skipped(tmp_path, context_sample)
 def test_no_transcripts_means_context_not_found(tmp_path):
     with pytest.raises(ContextNotFound):
         latest_context_output(tmp_path)
+
+
+def test_the_latest_record_carries_the_time_it_was_recorded(tmp_path, context_sample):
+    older = context_sample.replace("| 2k |", "| 9k |", 1)
+    write_transcript(
+        tmp_path / "s.jsonl",
+        [user_record(older, "2026-12-18T09:00:00.000Z"), user_record(context_sample, "2026-12-18T13:04:11.123Z")],
+    )
+
+    assert latest_context_record(tmp_path) == (context_sample, "2026-12-18T13:04:11.123Z")
+
+
+def test_a_record_without_a_timestamp_has_no_recorded_time(tmp_path, context_sample):
+    write_transcript(tmp_path / "s.jsonl", [user_record(context_sample)])
+
+    assert latest_context_record(tmp_path) == (context_sample, None)
