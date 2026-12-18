@@ -109,16 +109,22 @@ Output adds per server: `decision`, `reason` (null unless `ENABLE_PROJECT` / `RE
 Reuses: `project_transcript_dir`, `_normalize_server_name`, `measure_project` from Phases 2 and 3.
 
 ## Phase 5: Apply, backup, undo
-**Goal:** safe writes.
+**Goal:** safe writes of the one verified toggle, per-project `disabledMcpServers` in `~/.claude.json`.
 
-1. **Plan object:** `apply --plan plan.json` where plan = list of `{name, action: enable_project|enable_local|enable_global|disable|remove}`. `--dry-run` prints the exact file/key changes and writes nothing.
-2. **Backup:** before any write, copy every file to be touched into `~/.claude/fix-mcp-scope-backups/<timestamp>/` with a manifest. Test: backup exists and is byte-identical before first write.
-3. **Writers** (one per source, per MECHANICS.md), atomic (write temp + rename), preserving unrelated keys and JSON formatting style. Test: unrelated keys survive.
-4. **Read-back verification:** after writing, re-run `discover` and compare to intent; any mismatch is reported as FAILED, not success.
-5. **Undo:** `undo [--backup <ts>]` restores from manifest. Test: apply then undo gives byte-identical files.
-6. **Guardrails:** refuse `remove` on a plugin server unless `--confirm-plugin-uninstall`; refuse to write outside manifest files (test).
+**Decisions (Keith, 2026-12-18):**
+- The helper writes **only** `projects[<project>].disabledMcpServers`. Configured-server removal or scope moves, plugin uninstall and connector removal are **handed off** as exact commands (`claude mcp remove -s <scope> <name>`, `claude plugin uninstall <id>`, a claude.ai link) that the skill runs or prints; the helper never copies or deletes a server definition (they can hold tokens).
+- A spike on the real `~/.claude.json` (backed up first) decides whether a direct edit sticks while a session runs and whether it applies live. If it does not stick, the fallback is generating `/mcp disable|enable` commands for Keith to run.
 
-Safety note: `~/.claude.json` is also written by Claude Code itself; apply should warn if Claude may be running and re-read just before writing to avoid clobbering concurrent changes.
+**Planned change to the original design:** `undo` restores only the changed key to its recorded previous value, not the whole file. `~/.claude.json` is rewritten constantly by Claude Code (counters, other projects), so restoring a whole backup would erase unrelated state. The full backup copy is still taken as a safety net and can be restored by hand.
+
+Tasks (each: failing test, implement, pass, commit):
+1. **Spike (real file, backed up):** round-trip identity of the JSON writer; does an edit to this project's `disabledMcpServers` stick, apply live, and leave the file valid. Record in `docs/MECHANICS.md`.
+2. **Plan and dry-run:** `apply --plan plan.json` where plan = list of `{name, action: enable|disable}` plus handoff-only actions; `--dry-run` prints exact key changes and writes nothing. Refuses names not in the inventory and servers with `manageable: false`.
+3. **Backup:** before any write, copy each file to be touched into `~/.claude/fix-mcp-scope-backups/<timestamp>/` with a manifest (paths, sha256, and the previous value of each changed key). Backup is complete and byte-identical before the first write.
+4. **Writer:** atomic (temp file + rename), preserves unrelated keys and formatting, refuses if the file's content changed between read and write (optimistic concurrency), never writes outside the manifest.
+5. **Read-back verification:** re-run `discover` and compare with intent; any mismatch is reported as FAILED.
+6. **Undo:** `undo [--backup <ts>]` restores the recorded previous value of the changed key, verified by read-back.
+7. **Handoff commands:** for non-toggle actions, output the exact commands and the reason; never execute them.
 
 ## Phase 6: SKILL.md and end-to-end
 **Goal:** the conversational skill.

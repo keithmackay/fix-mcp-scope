@@ -10,7 +10,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 | 2 | Discovery | ✅ Complete |
 | 3 | Measurement | ✅ Complete |
 | 4 | Classification | ✅ Complete |
-| 5 | Apply, backup, undo | 🔲 Not Started |
+| 5 | Apply, backup, undo | 🟨 In Progress |
 | 6 | SKILL.md and end-to-end | 🔲 Not Started |
 | 7 | Release | 🔲 Not Started |
 
@@ -60,15 +60,16 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 **Deliverables:** `classify` subcommand (runs measure, so output carries costs) with tests.
 
 ## Phase 5: Apply, backup, undo
-**Goal:** safe, verified config writes.
-- Plan object and `--dry-run`
-- Timestamped backup with manifest before any write
-- Atomic per-source writers that preserve unrelated keys
+**Goal:** safe, verified writes of the one verified toggle; everything riskier handed off as commands.
+- Spike on the real file: does a direct edit stick and apply live while a session runs? (result decides the fallback)
+- Plan object (`enable` / `disable`) and `--dry-run`
+- Timestamped full backup with manifest before any write
+- Atomic key-level writer for the project's `disabledMcpServers`, preserving everything else; refuses if the file changed since it was read
 - Read-back verification (mismatch is reported as FAILED)
-- `undo` restoring byte-identical files
-- Guardrails (plugin uninstall needs explicit confirm; no writes outside manifest)
+- `undo` restores only the changed key to its recorded previous value (a whole-file restore would erase unrelated state Claude Code wrote since)
+- Handoff commands (never executed by the helper) for configured-server removal or scope moves, plugin uninstall and connector removal
 
-**Deliverables:** `apply` and `undo` subcommands with tests.
+**Deliverables:** `apply` and `undo` subcommands with tests; spike result in `docs/MECHANICS.md`.
 
 ## Phase 6: SKILL.md and end-to-end
 **Goal:** the conversational skill.
