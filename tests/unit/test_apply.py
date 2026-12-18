@@ -7,33 +7,10 @@ from pathlib import Path
 import pytest
 
 import mcp_scope
+from helpers import PROJECT, act, claude_json, disabled_in_file, setup_home
 from mcp_scope import ConfigError, PlanError, apply_plan
 
-PROJECT = Path("/Users/example/Projects/demo")
 NOW = "20261218T120000000000"
-
-
-def claude_json(disabled=None, **extra):
-    entry = {"allowedTools": [], "mcpServers": {}, "hasTrustDialogAccepted": True, "disabledMcpServers": disabled or []}
-    return {
-        "numStartups": 7,
-        "claudeAiMcpEverConnected": ["claude.ai Example Mail", "claude.ai Example Chat", "claude.ai Example Canvas"],
-        "projects": {str(PROJECT): entry, "/Users/example/Projects/other": {"disabledMcpServers": ["keep me"]}},
-        **extra,
-    }
-
-
-def setup_home(tmp_path, write_claude_json, **kwargs):
-    write_claude_json(tmp_path / ".claude.json", claude_json(**kwargs))
-    return tmp_path
-
-
-def disabled_in_file(home, project=PROJECT):
-    return json.loads((home / ".claude.json").read_text())["projects"][str(project)]["disabledMcpServers"]
-
-
-def act(name, action):
-    return {"name": name, "action": action}
 
 
 def test_disabling_a_server_adds_it_to_the_projects_disabled_list(tmp_path, write_claude_json):

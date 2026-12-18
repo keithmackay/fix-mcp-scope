@@ -29,6 +29,10 @@ class PlanError(Exception):
     pass
 
 
+class UndoError(Exception):
+    pass
+
+
 def _read_json(path):
     path = Path(path)
     if not path.exists():
@@ -666,13 +670,14 @@ def _replace_if_unchanged(path, expected_raw, new_raw, before_replace=None):
         temporary.unlink(missing_ok=True)
 
 
-def _write_backup(home, project, path, raw, changes, now):
+def _write_backup(home, project, path, raw, changes, now, kind="apply"):
     directory = Path(home) / ".claude" / BACKUP_DIRECTORY_NAME / now
     directory.mkdir(parents=True, mode=0o700)
     backup_file = directory / "claude.json"
     backup_file.write_bytes(raw)
     backup_file.chmod(0o600)
     manifest = {
+        "kind": kind,
         "created": now,
         "project": str(project),
         "file": str(path),
@@ -739,6 +744,79 @@ def apply_plan(home, project, actions, dry_run=False, now=None):
         "backup": str(backup),
         "failures": failures,
         "needs_reconnect": True,
+    }
+
+
+def _backup_root(home):
+    return Path(home) / ".claude" / BACKUP_DIRECTORY_NAME
+
+
+def _same_project(recorded, project):
+    return str(recorded).lower() == str(project).lower()
+
+
+def _select_apply_backup(home, project, backup):
+    root = _backup_root(home)
+    if backup is not None:
+        manifest_path = root / backup / "manifest.json"
+        if not manifest_path.is_file():
+            raise UndoError(f"no backup named {backup} in {root}")
+        manifest = _read_json(manifest_path)
+        if not _same_project(manifest["project"], project):
+            raise UndoError(f"backup {backup} belongs to {manifest['project']}, not {project}")
+        return root / backup, manifest
+    candidates = []
+    for directory in sorted(root.iterdir()) if root.is_dir() else []:
+        manifest_path = directory / "manifest.json"
+        manifest = _read_json(manifest_path) if manifest_path.is_file() else {}
+        if manifest.get("kind") == "apply" and "undone" not in manifest and _same_project(manifest["project"], project):
+            candidates.append((directory, manifest))
+    if not candidates:
+        raise UndoError(f"no apply backup found for {project} in {root}")
+    return candidates[-1]
+
+
+def _membership_failures(disabled, reverse):
+    failures = []
+    for change in reverse:
+        expected = "disabled" if change["action"] == "disable" else "enabled"
+        found = "disabled" if change["name"] in disabled else "enabled"
+        if found != expected:
+            failures.append(f"{change['name']}: expected {expected} but found {found}")
+    return failures
+
+
+def undo_apply(home, project, backup=None, now=None):
+    directory, manifest = _select_apply_backup(home, project, backup)
+    reverse = [
+        {
+            "name": change["name"],
+            "action": "disable" if change["was_disabled"] else "enable",
+            "was_disabled": change["action"] == "disable",
+        }
+        for change in reversed(manifest["changes"])
+    ]
+    path = Path(home) / ".claude.json"
+    raw, data = _read_claude_json(path)
+    key = _project_key(data, project)
+    if key is None:
+        raise ConfigError(f"{path}: no entry for {project}; open the project in Claude Code first")
+    entry = data["projects"][key]
+    entry["disabledMcpServers"] = _with_changes(entry.get("disabledMcpServers", []), reverse)
+    stamp = now or datetime.datetime.now().strftime("%Y%m%dT%H%M%S%f")
+    undo_backup = _write_backup(home, project, path, raw, reverse, stamp, kind="undo")
+    _replace_if_unchanged(path, raw, _serialize_claude_json(data).encode())
+    failures = _membership_failures(_read_claude_json(path)[1]["projects"][key]["disabledMcpServers"], reverse)
+    if not failures:
+        (directory / "manifest.json").write_text(json.dumps({**manifest, "undone": stamp}, indent=2) + "\n")
+    return {
+        "status": "FAILED" if failures else "undone",
+        "undone_backup": str(directory),
+        "backup": str(undo_backup),
+        "restored": [{"name": change["name"], "state": "disabled" if change["action"] == "disable" else "enabled"} for change in reverse],
+        "failures": failures,
+        "needs_reconnect": True,
+        "session_commands": [f"/mcp {change['action']} {change['name']}" for change in reverse],
     }
 
 
