@@ -146,11 +146,23 @@ Tasks (each: failing test first where there is code):
 7. Fix defects found; Keith signs off on the wording.
 
 ## Phase 7: Release
-1. Look up what "mackayi skills" is (Keith's skills collection repo or plugin marketplace); ask Keith if it can't be found. Add the skill there following that collection's conventions.
-2. Fill README.md (Installation, Usage, License) and create `README.txt` as requested.
-3. Add version (`0.1.0`) in a manifest consistent with the other bootstrap-style skills, update `CHANGELOG.md`.
-4. Run `/git-release` (MIT license, README/.gitignore verification, branch protection requiring PRs, tagged GitHub release). After this, all changes go through PRs.
-5. Any CI added: `pull_request` only, `paths-ignore` docs, dependency caching, `concurrency` with `cancel-in-progress`, no cron or matrix.
+**Goal:** publish a tagged release that installs from the mackayi marketplace.
+
+**Decisions (Keith, 2026-12-18):**
+- **Layout:** move `skill/` to `skills/fix-mcp-scope/`. `/git-release` detects a skill by a `SKILL.md` at the root or under `skills/*/`, and a marketplace install finds `skills/<name>/`. The local symlink is repointed; behaviour is unchanged.
+- **Version `1.0.0`** (the other skills are v1.x).
+- **`README.txt`** is a plain-text copy of `README.md`, generated from it and covered by a test so the two cannot drift.
+- **CI:** one small workflow, tests on pull requests only (repo is public, so minutes are free).
+- **Claude Code only:** no Codex/Gemini ports (the skill depends on `~/.claude.json` and `AskUserQuestion`).
+- **Catalog:** `mackayi` is a marketplace catalog (`.claude-plugin/marketplace.json` plus a README grouped by category); `/git-release --marketplace` adds the entry and README line and pushes that repo. Category: "Monitoring & Optimization".
+
+Tasks (each: failing test first where there is code):
+1. **Layout move:** tests that locate the script or skill folder expect `skills/fix-mcp-scope/`; `git mv`; update `pytest.ini`, docs and the symlink.
+2. **Helper `--version` / `--help`:** `--version` prints the name and the manifest version; `--help` gains examples and the exit-code table.
+3. **Version and changelog:** manifest `1.0.0`; `CHANGELOG.md` `## [1.0.0]`; a test that the two agree.
+4. **Docs:** root `README.md` (what it is, install, usage, safety, development, license), `skills/fix-mcp-scope/README.md` (the distributed block `/git-release` requires), `README.txt` (generated, with a freshness test), `SECURITY.md`.
+5. **CI:** `.github/workflows/test.yml`: `pull_request` only, `paths-ignore` docs, pip cache, `concurrency` with `cancel-in-progress`, no cron, no matrix.
+6. **Release:** `/git-release` (confirming each outward-facing step), then `/git-release --marketplace`.
 
 ## Verification (end-to-end)
 - `python3 -m pytest -q` passes from a clean checkout.

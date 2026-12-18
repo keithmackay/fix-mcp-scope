@@ -12,7 +12,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 | 4 | Classification | ✅ Complete |
 | 5 | Apply, backup, undo | ✅ Complete |
 | 6 | SKILL.md and end-to-end | ✅ Complete |
-| 7 | Release | 🔲 Not Started |
+| 7 | Release | 🟨 In Progress |
 
 ## Goal
 
@@ -87,14 +87,15 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 **Deliverables:** working skill; Keith signs off on output wording.
 
 ## Phase 7: Release
-**Goal:** publish.
-- Find and add to the mackayi skills collection
-- Complete `README.md`, create `README.txt`
-- Version `0.1.0`, update `CHANGELOG.md`
-- Run `/git-release` (MIT, branch protection, tagged release)
-- Any CI: `pull_request` only, docs paths ignored, cached, concurrency set
+**Goal:** publish a tagged release that installs from the mackayi marketplace.
+- Move the skill to `skills/fix-mcp-scope/` (the layout `/git-release` and marketplace installs expect); repoint the local symlink
+- Helper: `--version` (from the manifest) and `--help` with examples and exit codes, as `/git-release` checks shipped CLIs
+- Version `1.0.0` in the skill manifest and the root `CHANGELOG.md` (a test keeps them equal)
+- Root `README.md`, a distributed `skills/fix-mcp-scope/README.md`, `README.txt` (plain-text copy of `README.md`, generated and tested so it cannot drift), `SECURITY.md`
+- One small CI workflow: tests on pull requests only
+- Run `/git-release` (MIT, branch protection, tagged release), then `/git-release --marketplace` to list it in mackayi under "Monitoring & Optimization"
 
-**Deliverables:** tagged GitHub release; skill in the collection.
+**Deliverables:** tagged GitHub release; skill listed in the mackayi marketplace.
 
 ## Technology Stack
 
