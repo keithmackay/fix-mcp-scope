@@ -152,6 +152,7 @@ Tasks (each: failing test, implement, pass, commit):
 - `/fix-mcp-scope --undo` restores config byte-for-byte.
 
 ## Next Steps (beyond launch)
+- A command to prune old backups in `~/.claude/fix-mcp-scope-backups/` (each is a full copy of `~/.claude.json`, ~630 KB, kept forever today). [Claude's idea]
 - Report estimated tokens saved vs. before, per run. [Claude's idea]
 - Remember per-server answers for `ASK` servers across projects (a learned allowlist). [Claude's idea]
 - Run across all projects under `~/Projects` in one pass. [Claude's idea]

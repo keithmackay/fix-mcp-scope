@@ -112,3 +112,48 @@ Signals, strongest first; the first match supplies the reason:
 4. **Docs mention** (hint only): a whole-word, case-insensitive match of the server's name (the connector name without `claude.ai `, or the plugin and server names, plus the technology name for servers in the stack table, so "Cloudflare" hints the "Cloudflare Developer Platform" connector) in `CLAUDE.md`, `README.md` or `docs/plans/*.md`. It never enables anything, because docs often name servers as examples; it only adds the hint to the question.
 
 No signal means `ASK`. A server with `manageable: false` (the Chrome extension) is `REPORT_ONLY` whatever the signals say.
+
+## `apply`
+
+```
+python3 skill/scripts/mcp_scope.py apply --plan PLAN.json [--home HOME] [--project PROJECT] [--dry-run]
+```
+
+`PLAN.json` is `{"actions": [{"name": "claude.ai Slack", "action": "disable"}, ...]}`. Actions: `enable`, `disable`, `remove`. Every problem in a plan is reported together and nothing is written if there is any: an unknown server name, an unknown action, two actions for one server, or a server this skill cannot change (the Chrome extension).
+
+What it writes: **only** `projects["<project>"].disabledMcpServers` in `~/.claude.json`, and only for connectors and plugin servers (the one toggle that has been verified on a real machine). The project's existing key spelling is used. Everything else is handed off in the report under `handoff`, never executed:
+
+| Request | Handoff |
+|---------|---------|
+| `enable` / `disable` on a configured server | `/mcp enable <name>` or `/mcp disable <name>` to run in the session |
+| `remove` on a configured server | `claude mcp remove --scope <scope> <name>` (removes a definition that may hold credentials) |
+| `remove` on a plugin server | `claude plugin uninstall <plugin id>` (removes the whole plugin: its servers, skills and agents) |
+| `remove` on a connector | no command; done in your claude.ai settings |
+
+Order of events for a real run: validate the plan; read `~/.claude.json` and refuse unless its bytes round-trip exactly through the serialisation Claude Code uses (`indent=2`, no trailing newline); refuse if the project has no entry; take a full byte-identical backup (see below); write a temporary file, check the original is unchanged since it was read, and rename it into place, keeping the file mode; run `discover` again and compare. Anything that did not take shows as `status: "FAILED"` with `failures`, never as success.
+
+Report fields: `status` (`applied`, `dry-run`, `nothing-to-do` or `FAILED`), `changes`, `noops` (already in the requested state), `handoff`, `key_change` (`file`, `key`, `from`, `to`; present for `dry-run`, `applied` and `FAILED`), `backup` (directory, or `null`), `failures`, `needs_reconnect`, and `session_commands` (the `/mcp enable|disable` lines that apply the same change to the running session immediately).
+
+A direct edit persists but does **not** change the running session: it takes effect on the next session start or reconnect. `needs_reconnect` is true after a real write and the skill must say so.
+
+### Backups
+
+Each real write first creates `~/.claude/fix-mcp-scope-backups/<timestamp>/` (mode 0700) with `claude.json` (a byte-identical copy of the file, mode 0600) and `manifest.json` (`kind`, project, file, `sha256_before`, and each change with its previous state). Nothing is deleted automatically. The backup is a safety net you can restore by hand; `undo` does not use the whole copy (see below).
+
+## `undo`
+
+```
+python3 skill/scripts/mcp_scope.py undo [--home HOME] [--project PROJECT] [--backup TIMESTAMP]
+```
+
+Reverts the names the chosen `apply` changed, to the state recorded in its manifest. The default is the latest apply for the project that has not been undone; `--backup` names a specific one. It changes only those names, so anything Claude Code or you changed since (other servers, counters, other projects) is kept: `~/.claude.json` is rewritten constantly, so restoring a whole backup would erase that. `undo` takes its own backup first (`kind: "undo"`, never selected as something to undo), verifies by reading the file back, and then marks the manifest `undone`. A failed verification reports `FAILED` and leaves the apply undoable. Spike copies (directories without a manifest) and other projects' backups are ignored.
+
+## Exit status
+
+| Status | Meaning |
+|--------|---------|
+| 0 | Success (including `dry-run` and `nothing-to-do`) |
+| 2 | A config or input file is missing, malformed, or not in the expected format (`error: <path>: ...`) |
+| 3 | No `/context` output found (`latest-context`) |
+| 4 | An invalid plan, or nothing to undo |
+| 5 | The change was written but read-back verification disagreed (`status: "FAILED"`; the report is still printed) |

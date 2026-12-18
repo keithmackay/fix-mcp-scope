@@ -128,3 +128,9 @@ Run on the real file with a full backup, adding one connector to this project's 
 - **A direct edit is not applied live.** The connector's tools stayed available in the running session and no tool-removed notice appeared, whereas the `/mcp` toggle disconnects tools immediately. So a direct edit takes effect on the next session start or after a reconnect. Whether `/mcp reconnect` alone picks it up is **unverified**; the end-to-end check in Phase 6 should confirm it.
 - **Key-level restore is exact.** After writing the key back, no project entry differed from the backup. Only `pluginUsage` and `promptQueueUseCount` differed, both Claude Code's own bookkeeping.
 - **Consequences for `apply`:** write only the one key, atomically, and refuse if the file changed since it was read; refuse to rewrite a file whose current bytes do not round-trip through that serialisation; make `undo` revert just the names that apply changed; report that a reconnect or restart is needed, and offer the equivalent `/mcp disable|enable <name>` commands for an immediate effect in the current session.
+
+## Findings from the Phase 5 real-file check (2026-12-18)
+
+- The finished `apply --dry-run`, a real `apply` (disable one connector for one project) and `undo` all ran against the real `~/.claude.json`. The real file passed the byte-exact format guard; the write was verified by read-back; after `undo` the only top-level key that differed from the pre-apply backup was Claude Code's own `pluginUsage`, no project entry differed, the file mode stayed 0600 and no temporary file was left.
+- The backup manifest's `sha256_before` matched the copy, the copy and its folder were 0600 and 0700, and the applied manifest was marked `undone` after the undo.
+- Not yet verified: whether a reconnect (`/mcp reconnect`) or only a restart makes a direct edit take effect in a running session. The end-to-end run in Phase 6 should settle this on a fresh session.
