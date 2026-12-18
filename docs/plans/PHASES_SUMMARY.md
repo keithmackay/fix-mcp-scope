@@ -95,6 +95,8 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 - One small CI workflow: tests on pull requests only
 - Run `/git-release` (MIT, branch protection, tagged release), then `/git-release --marketplace` to list it in mackayi under "Monitoring & Optimization"
 
+**Status (2026-12-18):** layout moved, helper `--version`/`--help`, version 1.0.0 with changelog, README, distributed README, `README.txt`, `SECURITY.md` and the CI workflow are done and tested (268 tests on Python 3.9, 3.12 and 3.15). **Remaining:** `/git-release` (license, repo description and topics, branch protection, tagged release) and `/git-release --marketplace`, each outward-facing step confirmed with Keith.
+
 **Deliverables:** tagged GitHub release; skill listed in the mackayi marketplace.
 
 ## Technology Stack
