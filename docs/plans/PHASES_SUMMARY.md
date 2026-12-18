@@ -74,9 +74,9 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 ## Phase 6: SKILL.md and end-to-end
 **Goal:** the conversational skill, tested end to end.
 - Helper addition: report when the `/context` it used was recorded (`context_recorded`), so a stale reading is never used silently
-- Write `SKILL.md`, `help.md` and `.claude-plugin/plugin.json` (flags: `--help`, `--dry-run`, `--undo`, `--version`) under `skill/`
+- Write `SKILL.md`, `help.md` and `.claude-plugin/plugin.json` (flags: `--help`, `--dry-run`, `--undo`, `--version`) under `skills/fix-mcp-scope/`
 - A test that keeps SKILL.md honest (every helper command and flag it names really exists)
-- Install locally as a symlink `~/.claude/skills/fix-mcp-scope -> skill/` (like `obstagger`)
+- Install locally as a symlink `~/.claude/skills/fix-mcp-scope -> skills/fix-mcp-scope/` (like `obstagger`)
 - Dry run on a real Cloudflare project; live apply on this project, then undo
 - Settle on a fresh session whether a direct edit applies after `/mcp reconnect` or only on restart
 
@@ -100,7 +100,7 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 ## Technology Stack
 
 - Skill: `SKILL.md` (Claude Code skill format)
-- Helper: Python 3, stdlib only, single script `skill/scripts/mcp_scope.py`
+- Helper: Python 3, stdlib only, single script `skills/fix-mcp-scope/scripts/mcp_scope.py`
 - Tests: pytest with fixture HOME directories (never real config)
 - Release: `gh`, `/git-release`
 

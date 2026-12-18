@@ -29,7 +29,7 @@ Repo: https://github.com/keithmackay/fix-mcp-scope (public, `main`, template alr
 ## Layout
 
 ```
-skill/
+skills/fix-mcp-scope/
   SKILL.md               conversation flow + output format
   help.md                --help text
   scripts/mcp_scope.py   helper CLI: discover | measure | classify | apply | undo
@@ -138,7 +138,7 @@ Tasks (each: failing test, implement, pass, commit):
 
 Tasks (each: failing test first where there is code):
 1. **Helper:** `measure` / `classify` report `context_recorded` (the timestamp of the `/context` record used, `null` for a file or none), so the skill can warn when it is old.
-2. **Skill files under `skill/`:** `SKILL.md` (frontmatter `name`, `description`; flags; flow below), `help.md`, `.claude-plugin/plugin.json` (name, version, description) as the `--version` source.
+2. **Skill files under `skills/fix-mcp-scope/`:** `SKILL.md` (frontmatter `name`, `description`; flags; flow below), `help.md`, `.claude-plugin/plugin.json` (name, version, description) as the `--version` source.
 3. **Skill lint test:** SKILL.md and help.md exist, SKILL.md frontmatter is valid, and every `mcp_scope.py <subcommand>` and `--flag` the skill text names is real (parsed from the helper's own argparse), so the skill cannot drift from the helper.
 4. **Flow:** ask for `/context` and wait -> `classify` -> check `context_recorded` age and warnings -> print the auto-enabled lines in Keith's format (`ENABLED for project (12K): reason`), report-only lines, and the numbered ASK table -> one exceptions question -> build the plan (enable what should be on and is off, disable the rest) -> `apply --dry-run` and confirm -> `apply` -> summary lines (`ENABLED for project`, `Disabled`, and, for handed-off removals, the command still to run, never `Removed`) -> say a restart or reconnect is needed and offer the `/mcp` session commands -> point to `--undo`. The skill never edits `~/.claude.json` itself and never runs a handoff command without Keith's explicit approval of that command.
 5. **Install** the symlink and check the skill is discovered.

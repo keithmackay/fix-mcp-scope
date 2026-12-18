@@ -10,7 +10,7 @@ import mcp_scope
 from helpers import PROJECT, act, disabled_in_file, setup_home, tool_call_record, user_record, write_transcript
 from mcp_scope import discover
 
-SCRIPT = Path(__file__).resolve().parents[2] / "skill" / "scripts" / "mcp_scope.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "fix-mcp-scope" / "scripts" / "mcp_scope.py"
 
 
 def run_cli(*args, cwd=None, home=None):

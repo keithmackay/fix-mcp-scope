@@ -1,6 +1,6 @@
 # mcp_scope.py reference
 
-The helper behind the skill: `skill/scripts/mcp_scope.py`. Python 3, stdlib only. It never makes network calls and takes explicit `--home` / `--project` paths, so tests run against fake homes.
+The helper behind the skill: `skills/fix-mcp-scope/scripts/mcp_scope.py`. Python 3, stdlib only. It never makes network calls and takes explicit `--home` / `--project` paths, so tests run against fake homes.
 
 ## Development
 
@@ -15,7 +15,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ## `discover`
 
 ```
-python3 skill/scripts/mcp_scope.py discover [--home HOME] [--project PROJECT]
+python3 skills/fix-mcp-scope/scripts/mcp_scope.py discover [--home HOME] [--project PROJECT]
 ```
 
 `--home` defaults to `$HOME`, `--project` to the current directory. Read-only. Prints JSON to stdout:
@@ -56,7 +56,7 @@ Errors: a malformed or non-object core file (`~/.claude.json`, either `settings.
 ## `latest-context`
 
 ```
-python3 skill/scripts/mcp_scope.py latest-context [--home HOME] [--project PROJECT]
+python3 skills/fix-mcp-scope/scripts/mcp_scope.py latest-context [--home HOME] [--project PROJECT]
 ```
 
 Prints the most recent `/context` output found in the project's session transcripts (`~/.claude/projects/<project path with every non-alphanumeric character replaced by "-">/*.jsonl`, matched case-insensitively), exactly as recorded. Exit status 3 with `error: ...; run /context in a session for this project, then try again` if there is none.
@@ -66,7 +66,7 @@ How it finds it: Claude Code records `/context` twice, as a `system` / `local_co
 ## `measure`
 
 ```
-python3 skill/scripts/mcp_scope.py measure [--home HOME] [--project PROJECT] [--context-file FILE] [--today YYYY-MM-DD]
+python3 skills/fix-mcp-scope/scripts/mcp_scope.py measure [--home HOME] [--project PROJECT] [--context-file FILE] [--today YYYY-MM-DD]
 ```
 
 Runs `discover`, reads `/context` output (from `--context-file` if given, otherwise from the transcript as `latest-context` does), and adds cost fields to each server. Output is the `discover` JSON plus a top-level `context` field (`transcript`, `file` or `none`) and `context_recorded`, the ISO timestamp (UTC) of the transcript record the `/context` output came from, or `null` for a file, for no output, or for a record without a timestamp. A caller that has just asked for a fresh `/context` should compare `context_recorded` with the current time and warn if it is old, because the transcript route cannot tell a new reading from a forgotten old one. With no `/context` output at all it still succeeds, adds a warning, and uses last-known costs.
@@ -93,7 +93,7 @@ Rules worth knowing:
 ## `classify`
 
 ```
-python3 skill/scripts/mcp_scope.py classify [--home HOME] [--project PROJECT] [--context-file FILE] [--today YYYY-MM-DD]
+python3 skills/fix-mcp-scope/scripts/mcp_scope.py classify [--home HOME] [--project PROJECT] [--context-file FILE] [--today YYYY-MM-DD]
 ```
 
 Runs `measure` (and so `discover`) and then decides what to do with each server. Output is the `measure` JSON with these fields added to every server:
@@ -116,7 +116,7 @@ No signal means `ASK`. A server with `manageable: false` (the Chrome extension) 
 ## `apply`
 
 ```
-python3 skill/scripts/mcp_scope.py apply --plan PLAN.json [--home HOME] [--project PROJECT] [--dry-run]
+python3 skills/fix-mcp-scope/scripts/mcp_scope.py apply --plan PLAN.json [--home HOME] [--project PROJECT] [--dry-run]
 ```
 
 `PLAN.json` is `{"actions": [{"name": "claude.ai Slack", "action": "disable"}, ...]}`. Actions: `enable`, `disable`, `remove`. Every problem in a plan is reported together and nothing is written if there is any: an unknown server name, an unknown action, two actions for one server, or a server this skill cannot change (the Chrome extension).
@@ -143,7 +143,7 @@ Each real write first creates `~/.claude/fix-mcp-scope-backups/<timestamp>/` (mo
 ## `undo`
 
 ```
-python3 skill/scripts/mcp_scope.py undo [--home HOME] [--project PROJECT] [--backup TIMESTAMP]
+python3 skills/fix-mcp-scope/scripts/mcp_scope.py undo [--home HOME] [--project PROJECT] [--backup TIMESTAMP]
 ```
 
 Reverts the names the chosen `apply` changed, to the state recorded in its manifest. The default is the latest apply for the project that has not been undone; `--backup` names a specific one. It changes only those names, so anything Claude Code or you changed since (other servers, counters, other projects) is kept: `~/.claude.json` is rewritten constantly, so restoring a whole backup would erase that. `undo` takes its own backup first (`kind: "undo"`, never selected as something to undo), verifies by reading the file back, and then marks the manifest `undone`. A failed verification reports `FAILED` and leaves the apply undoable. Spike copies (directories without a manifest) and other projects' backups are ignored.

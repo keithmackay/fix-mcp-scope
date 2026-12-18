@@ -1,4 +1,4 @@
-# ABOUTME: Lint tests that keep skill/SKILL.md in step with the helper: real commands, real flags, real JSON fields.
+# ABOUTME: Lint tests that keep skills/fix-mcp-scope/SKILL.md in step with the helper: real commands, real flags, real JSON fields.
 # ABOUTME: Also checks the skill's metadata files exist and are well formed.
 import argparse
 import json
@@ -11,7 +11,7 @@ import pytest
 import mcp_scope
 from helpers import PROJECT, act, setup_home
 
-SKILL_DIR = Path(__file__).resolve().parents[2] / "skill"
+SKILL_DIR = Path(__file__).resolve().parents[2] / "skills" / "fix-mcp-scope"
 SKILL_FLAGS = ("--help", "--dry-run", "--undo", "--version")
 NOT_OUTPUT_FIELDS = {"mcp_scope", "always_enabled"}
 
