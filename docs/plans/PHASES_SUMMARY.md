@@ -80,6 +80,8 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 - Dry run on a real Cloudflare project; live apply on this project, then undo
 - Settle on a fresh session whether a direct edit applies after `/mcp reconnect` or only on restart
 
+**Decision (2026-12-18):** the skill warns about the restart as its first step and ends by telling the user to restart; it does not offer `/mcp` commands for the running session.
+
 **Status (2026-12-18):** skill written, linted and installed; the full flow (`--version`, classify, audit, one question, dry-run, confirm, apply with read-back) was run for real on this project and applied 21 disables. **Still open:** (1) a fresh-session check that the 21 are disabled at startup, then `/fix-mcp-scope --undo`, then a re-run; (2) Keith's sign-off on the output wording; (3) a dry run in the Cloudflare project from its own session.
 
 **Deliverables:** working skill; Keith signs off on output wording.

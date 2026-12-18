@@ -14,17 +14,18 @@ Audits every MCP server for the current project, shows what each costs, keeps th
 
 ## What a run does
 
-1. You run `/context` (Claude cannot run it itself). It only lists servers that are enabled, so this happens before anything is disabled.
-2. The skill finds every server (claude.ai connectors, plugin servers, configured servers) and measures what each costs.
-3. Servers the project clearly uses stay enabled, with the reason: it called them in past sessions, its stack needs them (Vercel, Stripe, Cloudflare), or they are on your always-on list.
-4. The rest are listed in one numbered table. By default they are all disabled for this project; you name any exceptions.
-5. It shows the exact change, asks you to confirm, backs up `~/.claude.json`, writes, and checks the result.
+1. It warns you that a restart is needed afterwards and asks you to save any work you want to resume.
+2. You run `/context` (Claude cannot run it itself). It only lists servers that are enabled, so this happens before anything is disabled.
+3. The skill finds every server (claude.ai connectors, plugin servers, configured servers) and measures what each costs.
+4. Servers the project clearly uses stay enabled, with the reason: it called them in past sessions, its stack needs them (Vercel, Stripe, Cloudflare), or they are on your always-on list.
+5. The rest are listed in one numbered table. By default they are all disabled for this project; you name any exceptions.
+6. It shows the exact change, asks you to confirm, backs up `~/.claude.json`, writes, and checks the result.
 
 ## What it changes
 
 Only this project's `disabledMcpServers` list in `~/.claude.json`, and only for connectors and plugin servers. Removing a server, uninstalling a plugin, or changing a configured server is given to you as a command; it is run only if you approve that exact command.
 
-The change is saved at once but takes effect when the next session starts; the session you run it in keeps its current servers (opening `/mcp` does not apply it). The skill also lists the `/mcp` commands that apply it to the current session immediately.
+The change is saved at once but takes effect only when a new session starts. The session you run it in keeps its current servers (opening `/mcp` does not apply it), so restart Claude Code in the project afterwards (for example `claude --continue` to pick the conversation up again). Save any work you want to resume before you start.
 
 ## Files it uses
 
