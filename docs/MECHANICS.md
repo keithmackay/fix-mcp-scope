@@ -118,3 +118,13 @@ A config write is not a live reconnect. After a toggle through `/mcp`, tools dis
 - **Stack markers live below the project root in monorepos.** A real Cloudflare project keeps `wrangler.jsonc` in `apps/server/` and nothing at the root, so the stack scan looks three levels down.
 - **Connector names are not what docs say.** The connector is `Cloudflare Developer Platform`; docs say "Cloudflare". Hints also use the technology name from the stack table.
 - **Two connectors (Context7, Granola) are in the roster but not connected**, so they have no cost; they show `?K` until measured.
+
+## Phase 5 spike: editing `~/.claude.json` directly (2026-12-18)
+
+Run on the real file with a full backup, adding one connector to this project's `disabledMcpServers` by direct write while a session was running, then removing it the same way.
+
+- **The file round-trips exactly.** `json.dumps(data, indent=2, ensure_ascii=False)` with **no trailing newline** reproduces the real 632 KB file byte for byte, so a key-level edit changes nothing else. The file is mode 0600 and the writer preserves it.
+- **A direct edit sticks.** Claude Code rewrote the file twice in the following 75 seconds (hash changed, size did not) and the edited key survived both, so it does not overwrite the file from a stale in-memory copy, at least for this key. An idle file did not change in 15 seconds.
+- **A direct edit is not applied live.** The connector's tools stayed available in the running session and no tool-removed notice appeared, whereas the `/mcp` toggle disconnects tools immediately. So a direct edit takes effect on the next session start or after a reconnect. Whether `/mcp reconnect` alone picks it up is **unverified**; the end-to-end check in Phase 6 should confirm it.
+- **Key-level restore is exact.** After writing the key back, no project entry differed from the backup. Only `pluginUsage` and `promptQueueUseCount` differed, both Claude Code's own bookkeeping.
+- **Consequences for `apply`:** write only the one key, atomically, and refuse if the file changed since it was read; refuse to rewrite a file whose current bytes do not round-trip through that serialisation; make `undo` revert just the names that apply changed; report that a reconnect or restart is needed, and offer the equivalent `/mcp disable|enable <name>` commands for an immediate effect in the current session.
