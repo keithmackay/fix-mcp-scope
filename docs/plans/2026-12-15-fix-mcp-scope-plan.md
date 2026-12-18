@@ -127,16 +127,21 @@ Tasks (each: failing test, implement, pass, commit):
 7. **Handoff commands:** for non-toggle actions, output the exact commands and the reason; never execute them.
 
 ## Phase 6: SKILL.md and end-to-end
-**Goal:** the conversational skill.
+**Goal:** the conversational skill, tested end to end.
 
-1. **SKILL.md** (frontmatter `name: fix-mcp-scope`, trigger description): Flow = discover -> measure -> classify -> print table -> ask for each `ASK` only the choices that exist for that kind of server, per `docs/MECHANICS.md` (configured servers: `[g]lobal, [l]ocal, [d]isable, [r]emove`; connectors and plugin servers: `[e]nable here, [d]isable here, [r]emove`) (batch via AskUserQuestion, up to 4 per call) -> write plan -> confirm -> apply -> print summary lines in Keith's exact formats -> remind that a new session/`/mcp` reload is needed for changes to take effect.
-2. **Flags:** `--help` (shows `help.md`), `--dry-run`, `--undo`, `--version`.
-3. **Install locally** to `~/.claude/skills/fix-mcp-scope` (symlink to `skill/`) for manual testing.
-4. **Dry-run on this machine** against a real project that uses Vercel/Stripe; compare the table against Keith's expectations.
-5. **Live apply on this project** (fix-mcp-scope itself), verify via `/mcp`, then run `undo` and verify restored.
-6. Fix defects found; commit.
+**Decisions (Keith, 2026-12-18):**
+- **Servers with no signal ("ASK")** default to **disable**. The skill prints one numbered table (cost, hints, last use) and asks one question: all of these are disabled for this project except the ones named. Keith replies with numbers or `none`. No per-server question rounds.
+- **`/context`:** the skill always asks Keith to run `/context` first and waits, because `/context` only lists enabled servers and nothing may be disabled before measuring.
+- **Scope choices for configured servers:** because the helper writes only the verified toggle (Phase 5), `[g]lobal` / `[l]ocal` scope moves for configured servers are not offered; configured servers get keep, disable (handed off as `/mcp disable`) or remove (handed off as `claude mcp remove`).
 
-**Done when:** a full run, an undo, and a re-run all behave, and Keith signs off on the output wording.
+Tasks (each: failing test first where there is code):
+1. **Helper:** `measure` / `classify` report `context_recorded` (the timestamp of the `/context` record used, `null` for a file or none), so the skill can warn when it is old.
+2. **Skill files under `skill/`:** `SKILL.md` (frontmatter `name`, `description`; flags; flow below), `help.md`, `.claude-plugin/plugin.json` (name, version, description) as the `--version` source.
+3. **Skill lint test:** SKILL.md and help.md exist, SKILL.md frontmatter is valid, and every `mcp_scope.py <subcommand>` and `--flag` the skill text names is real (parsed from the helper's own argparse), so the skill cannot drift from the helper.
+4. **Flow:** ask for `/context` and wait -> `classify` -> check `context_recorded` age and warnings -> print the auto-enabled lines in Keith's format (`ENABLED for project (12K): reason`), report-only lines, and the numbered ASK table -> one exceptions question -> build the plan (enable what should be on and is off, disable the rest) -> `apply --dry-run` and confirm -> `apply` -> summary lines (`ENABLED for project`, `Disabled`, and, for handed-off removals, the command still to run, never `Removed`) -> say a restart or reconnect is needed and offer the `/mcp` session commands -> point to `--undo`. The skill never edits `~/.claude.json` itself and never runs a handoff command without Keith's explicit approval of that command.
+5. **Install** the symlink and check the skill is discovered.
+6. **End to end:** `--dry-run` on a real Cloudflare project; live apply on this project then `--undo`; fresh-session check of when a direct edit takes effect.
+7. Fix defects found; Keith signs off on the wording.
 
 ## Phase 7: Release
 1. Look up what "mackayi skills" is (Keith's skills collection repo or plugin marketplace); ask Keith if it can't be found. Add the skill there following that collection's conventions.

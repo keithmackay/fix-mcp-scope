@@ -11,7 +11,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 | 3 | Measurement | ✅ Complete |
 | 4 | Classification | ✅ Complete |
 | 5 | Apply, backup, undo | ✅ Complete |
-| 6 | SKILL.md and end-to-end | 🔲 Not Started |
+| 6 | SKILL.md and end-to-end | 🟨 In Progress |
 | 7 | Release | 🔲 Not Started |
 
 ## Goal
@@ -72,11 +72,13 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 **Deliverables:** `apply` and `undo` subcommands with tests; spike result in `docs/MECHANICS.md`.
 
 ## Phase 6: SKILL.md and end-to-end
-**Goal:** the conversational skill.
-- Write `SKILL.md` and `help.md` (flags: `--help`, `--dry-run`, `--undo`, `--version`)
-- Install locally via symlink to `~/.claude/skills/fix-mcp-scope`
-- Dry run on a real project that uses Vercel/Stripe
-- Live apply on this project, verify, then undo and verify
+**Goal:** the conversational skill, tested end to end.
+- Helper addition: report when the `/context` it used was recorded (`context_recorded`), so a stale reading is never used silently
+- Write `SKILL.md`, `help.md` and `.claude-plugin/plugin.json` (flags: `--help`, `--dry-run`, `--undo`, `--version`) under `skill/`
+- A test that keeps SKILL.md honest (every helper command and flag it names really exists)
+- Install locally as a symlink `~/.claude/skills/fix-mcp-scope -> skill/` (like `obstagger`)
+- Dry run on a real Cloudflare project; live apply on this project, then undo
+- Settle on a fresh session whether a direct edit applies after `/mcp reconnect` or only on restart
 
 **Deliverables:** working skill; Keith signs off on output wording.
 
