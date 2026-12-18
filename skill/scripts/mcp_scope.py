@@ -854,6 +854,53 @@ def classify_project(home, project, today, context_file=None):
     return classify_inventory(measure_project(home, project, today, context_file), home, project)
 
 
+def _read_plan(path):
+    if not Path(path).is_file():
+        raise ConfigError(f"{path}: file not found")
+    actions = _read_json(path).get("actions")
+    well_formed = isinstance(actions, list) and all(
+        isinstance(item, dict) and isinstance(item.get("name"), str) and isinstance(item.get("action"), str)
+        for item in actions
+    )
+    if not well_formed:
+        raise PlanError(f'{path}: expected {{"actions": [{{"name": "...", "action": "enable|disable|remove"}}]}}')
+    return actions
+
+
+def _json_output(result):
+    return json.dumps(result, indent=2) + "\n"
+
+
+def _status_of(report):
+    return 5 if report["status"] == "FAILED" else 0
+
+
+def _run_discover(args):
+    return _json_output(discover(home=args.home, project=args.project)), 0
+
+
+def _run_latest_context(args):
+    return project_context_output(args.home, args.project), 0
+
+
+def _run_measure(args):
+    return _json_output(measure_project(args.home, args.project, args.today, args.context_file)), 0
+
+
+def _run_classify(args):
+    return _json_output(classify_project(args.home, args.project, args.today, args.context_file)), 0
+
+
+def _run_apply(args):
+    report = apply_plan(args.home, args.project, _read_plan(args.plan), dry_run=args.dry_run)
+    return _json_output(report), _status_of(report)
+
+
+def _run_undo(args):
+    report = undo_apply(args.home, args.project, backup=args.backup)
+    return _json_output(report), _status_of(report)
+
+
 def _add_project_arguments(parser):
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--project", type=Path, default=Path.cwd())
@@ -865,40 +912,52 @@ def _add_measure_arguments(parser):
     parser.add_argument("--today", default=datetime.date.today().isoformat(), help="date recorded as measured")
 
 
-def main(argv=None):
+def _build_parser():
     parser = argparse.ArgumentParser(prog="mcp_scope")
     subcommands = parser.add_subparsers(dest="command", required=True)
     discover_parser = subcommands.add_parser("discover", help="list every MCP server and its state for a project")
     _add_project_arguments(discover_parser)
+    discover_parser.set_defaults(run=_run_discover)
     context_parser = subcommands.add_parser(
         "latest-context", help="print the latest /context output from the project's session transcripts"
     )
     _add_project_arguments(context_parser)
+    context_parser.set_defaults(run=_run_latest_context)
     measure_parser = subcommands.add_parser("measure", help="discover servers and attach their token costs")
     _add_measure_arguments(measure_parser)
+    measure_parser.set_defaults(run=_run_measure)
     classify_parser = subcommands.add_parser(
         "classify", help="measure servers and decide which to enable for the project and which to ask about"
     )
     _add_measure_arguments(classify_parser)
-    args = parser.parse_args(argv)
+    classify_parser.set_defaults(run=_run_classify)
+    apply_parser = subcommands.add_parser("apply", help="enable or disable servers for the project from a plan file")
+    _add_project_arguments(apply_parser)
+    apply_parser.add_argument("--plan", type=Path, required=True, help='JSON file: {"actions": [{"name", "action"}]}')
+    apply_parser.add_argument("--dry-run", action="store_true", help="report the exact change and write nothing")
+    apply_parser.set_defaults(run=_run_apply)
+    undo_parser = subcommands.add_parser("undo", help="revert the servers a previous apply changed")
+    _add_project_arguments(undo_parser)
+    undo_parser.add_argument("--backup", help="timestamp of the apply to undo (default: the latest not yet undone)")
+    undo_parser.set_defaults(run=_run_undo)
+    return parser
+
+
+def main(argv=None):
+    args = _build_parser().parse_args(argv)
     try:
-        if args.command == "discover":
-            print(json.dumps(discover(home=args.home, project=args.project), indent=2))
-        elif args.command == "measure":
-            result = measure_project(args.home, args.project, args.today, args.context_file)
-            print(json.dumps(result, indent=2))
-        elif args.command == "classify":
-            result = classify_project(args.home, args.project, args.today, args.context_file)
-            print(json.dumps(result, indent=2))
-        else:
-            sys.stdout.write(project_context_output(args.home, args.project))
+        output, status = args.run(args)
     except ConfigError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     except ContextNotFound as error:
         print(f"error: {error}; run /context in a session for this project, then try again", file=sys.stderr)
         return 3
-    return 0
+    except (PlanError, UndoError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 4
+    sys.stdout.write(output)
+    return status
 
 
 if __name__ == "__main__":

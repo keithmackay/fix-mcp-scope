@@ -6,7 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from helpers import tool_call_record, user_record, write_transcript
+import mcp_scope
+from helpers import PROJECT, act, disabled_in_file, setup_home, tool_call_record, user_record, write_transcript
 from mcp_scope import discover
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skill" / "scripts" / "mcp_scope.py"
@@ -184,3 +185,94 @@ def test_classify_exits_with_status_2_and_names_a_malformed_allowlist(tmp_path):
     assert completed.returncode == 2
     assert completed.stdout == ""
     assert str(allowlist) in completed.stderr
+
+
+def write_plan(tmp_path, *actions):
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"actions": list(actions)}))
+    return plan
+
+
+def test_apply_with_dry_run_reports_the_change_and_leaves_the_file_alone(tmp_path, write_claude_json):
+    home = setup_home(tmp_path, write_claude_json)
+    original = (home / ".claude.json").read_bytes()
+    plan = write_plan(tmp_path, act("claude.ai Example Chat", "disable"))
+
+    completed = run_cli("apply", "--home", str(home), "--project", str(PROJECT), "--plan", str(plan), "--dry-run")
+
+    assert completed.returncode == 0
+    report = json.loads(completed.stdout)
+    assert report["status"] == "dry-run"
+    assert report["key_change"]["to"] == ["claude.ai Example Chat"]
+    assert (home / ".claude.json").read_bytes() == original
+
+
+def test_apply_then_undo_restores_the_file_byte_for_byte(tmp_path, write_claude_json):
+    home = setup_home(tmp_path, write_claude_json)
+    original = (home / ".claude.json").read_bytes()
+    plan = write_plan(tmp_path, act("claude.ai Example Chat", "disable"))
+
+    applied = run_cli("apply", "--home", str(home), "--project", str(PROJECT), "--plan", str(plan))
+    assert applied.returncode == 0
+    assert json.loads(applied.stdout)["status"] == "applied"
+    assert disabled_in_file(home) == ["claude.ai Example Chat"]
+
+    undone = run_cli("undo", "--home", str(home), "--project", str(PROJECT))
+
+    assert undone.returncode == 0
+    assert json.loads(undone.stdout)["status"] == "undone"
+    assert (home / ".claude.json").read_bytes() == original
+
+
+def test_apply_with_an_invalid_plan_exits_with_status_4_and_changes_nothing(tmp_path, write_claude_json):
+    home = setup_home(tmp_path, write_claude_json)
+    original = (home / ".claude.json").read_bytes()
+    plan = write_plan(tmp_path, act("claude.ai Nope", "disable"))
+
+    completed = run_cli("apply", "--home", str(home), "--project", str(PROJECT), "--plan", str(plan))
+
+    assert completed.returncode == 4
+    assert completed.stdout == ""
+    assert "claude.ai Nope is not a known server" in completed.stderr
+    assert (home / ".claude.json").read_bytes() == original
+
+
+def test_apply_with_a_plan_of_the_wrong_shape_exits_with_status_4(tmp_path, write_claude_json):
+    home = setup_home(tmp_path, write_claude_json)
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"actions": [{"name": "x"}]}))
+
+    completed = run_cli("apply", "--home", str(home), "--project", str(PROJECT), "--plan", str(plan))
+
+    assert completed.returncode == 4
+    assert str(plan) in completed.stderr
+
+
+def test_apply_with_a_missing_plan_file_exits_with_status_2(tmp_path, write_claude_json):
+    home = setup_home(tmp_path, write_claude_json)
+    missing = tmp_path / "missing.json"
+
+    completed = run_cli("apply", "--home", str(home), "--project", str(PROJECT), "--plan", str(missing))
+
+    assert completed.returncode == 2
+    assert str(missing) in completed.stderr
+
+
+def test_undo_with_nothing_to_undo_exits_with_status_4(tmp_path, write_claude_json):
+    home = setup_home(tmp_path, write_claude_json)
+
+    completed = run_cli("undo", "--home", str(home), "--project", str(PROJECT))
+
+    assert completed.returncode == 4
+    assert "no apply backup found" in completed.stderr
+
+
+def test_a_failed_verification_exits_with_status_5_but_still_prints_the_report(tmp_path, capsys, monkeypatch):
+    report = {"status": "FAILED", "failures": ["x: expected disabled but found enabled"]}
+    monkeypatch.setattr(mcp_scope, "apply_plan", lambda *args, **kwargs: report)
+    plan = write_plan(tmp_path, act("x", "disable"))
+
+    status = mcp_scope.main(["apply", "--home", str(tmp_path), "--project", str(PROJECT), "--plan", str(plan)])
+
+    assert status == 5
+    assert json.loads(capsys.readouterr().out) == report
