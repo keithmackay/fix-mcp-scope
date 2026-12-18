@@ -12,7 +12,7 @@ Quick reference for `2026-12-15-fix-mcp-scope-plan.md` (the detailed plan). The 
 | 4 | Classification | ✅ Complete |
 | 5 | Apply, backup, undo | ✅ Complete |
 | 6 | SKILL.md and end-to-end | ✅ Complete |
-| 7 | Release | 🟨 In Progress |
+| 7 | Release | ✅ Complete |
 
 ## Goal
 
@@ -95,7 +95,7 @@ Output formats: `ENABLED for project (12K): <reason>`, `Globally ENABLED (3K)`, 
 - One small CI workflow: tests on pull requests only
 - Run `/git-release` (MIT, branch protection, tagged release), then `/git-release --marketplace` to list it in mackayi under "Monitoring & Optimization"
 
-**Status (2026-12-18):** layout moved, helper `--version`/`--help`, version 1.0.0 with changelog, README, distributed README, `README.txt`, `SECURITY.md` and the CI workflow are done and tested (268 tests on Python 3.9, 3.12 and 3.15). **Remaining:** `/git-release` (license, repo description and topics, branch protection, tagged release) and `/git-release --marketplace`, each outward-facing step confirmed with Keith.
+**Released (2026-12-18):** `v1.0.0` is a GitHub release (tag on the commit that adds the MIT license), the repo has its description and topics (`claude-code-skill`, `claude-skills`, `agent-skills`), `main` is protected (pull request with 1 approving review, stale reviews dismissed, force-push and deletion blocked, admin bypass on, no required checks), and the skill is listed as the 19th plugin in the `mackayi` marketplace (README: Monitoring & Optimization). 268 tests pass on Python 3.9, 3.12 and 3.15. **Not yet exercised:** the CI workflow has not run on GitHub (this change is docs-only, so it is skipped), and a marketplace install has not been tried end to end.
 
 **Deliverables:** tagged GitHub release; skill listed in the mackayi marketplace.
 
