@@ -62,6 +62,15 @@ def test_the_manifest_version_is_the_latest_release_in_the_changelog():
     assert manifest["version"] == release.group(1)
 
 
+def test_the_distributed_readme_states_the_manifest_version_source_and_issue_tracker():
+    manifest = json.loads((SKILL_DIR / ".claude-plugin" / "plugin.json").read_text())
+    readme = (SKILL_DIR / "README.md").read_text()
+
+    assert f"Version {manifest['version']} · MIT license" in readme
+    assert f"Source:  {manifest['repository']}" in readme
+    assert f"Issues:  {manifest['repository']}/issues" in readme
+
+
 @pytest.mark.parametrize("flag", SKILL_FLAGS)
 def test_the_skill_documents_each_of_its_flags(flag):
     assert flag in skill_text()
