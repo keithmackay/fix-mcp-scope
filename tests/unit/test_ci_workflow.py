@@ -56,3 +56,13 @@ def test_it_installs_the_pinned_dev_requirements_and_runs_the_tests_with_coverag
     assert "pip install -r requirements-dev.txt" in text
     assert "python -m pytest" in text
     assert "--cov=mcp_scope" in text
+
+
+def test_the_requirements_file_the_workflow_installs_exists_and_pins_every_package():
+    requirements = WORKFLOW.parents[2] / "requirements-dev.txt"
+
+    lines = [line for line in requirements.read_text().splitlines() if line.strip()]
+
+    assert lines, "requirements-dev.txt is empty"
+    for line in lines:
+        assert re.fullmatch(r"[A-Za-z0-9_.-]+==\d+(\.\d+)*", line), f"not pinned: {line}"
